@@ -43,7 +43,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: panel-release
       - run: gh release create "$GITHUB_REF_NAME" install.sh install.sh.sha256 latest.json --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file notes.md
