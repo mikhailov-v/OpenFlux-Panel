@@ -1,0 +1,28 @@
+// Run on the build computer, from a clean committed checkout. No credentials
+// or live state are included: only explicit build and installer paths.
+// release/ is not tracked: tools/deploy.sh copies it to a device with installer/.
+import { execFileSync } from 'node:child_process';
+import { cpSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+execFileSync('npm', ['run', 'package'], { stdio: 'inherit' });
+mkdirSync('release', { recursive: true });
+cpSync('artifacts/openflux-panel.tar.gz', 'release/openflux-panel.tar.gz');
+writeFileSync('release/BUILD.json', execFileSync('tar', ['-xOzf', 'release/openflux-panel.tar.gz', 'BUILD.json']));
+const files = [
+  'release/openflux-panel.tar.gz',
+  'release/BUILD.json',
+  'installer/install-release.sh',
+  'installer/install-v2.sh',
+  'installer/node-launcher',
+  'installer/panel-ctl',
+  'installer/l3-ctl',
+  'installer/root-helper',
+  'installer/max-browser',
+  'installer/engine-builder',
+];
+writeFileSync(
+  'release/SHA256SUMS',
+  files.map((file) => `${createHash('sha256').update(readFileSync(file)).digest('hex')}  ${file}\n`).join(''),
+);
+execFileSync('installer/install-release.sh', ['--check'], { stdio: 'inherit' });
+console.log('Prepared release/ for this commit. Install it with tools/deploy.sh USER@HOST [install options].');

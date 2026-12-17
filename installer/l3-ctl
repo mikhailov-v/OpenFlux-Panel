@@ -1,0 +1,63 @@
+#!/bin/bash
+# Fixed root operations only. Never accepts paths, addresses or commands from the panel.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $# == 1 ]] || exit 2
+case "$1" in status|prepare|apply) ;; *) exit 2;; esac
+TAG=openflux-panel-v2-l3
+UNIT=openflux-panel-v2-l3
+valid_ip() {
+  local octet
+  [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+  local -a octets
+  IFS=. read -ra octets <<< "$1"
+  for octet in "${octets[@]}"; do ((10#$octet <= 255)) || return 1; done
+  [[ "$1" != 0.* && "$1" != 127.* ]]
+}
+address() {
+  local value
+  value=$(ip -4 route get 8.8.8.8 2>/dev/null | awk '{for(i=1;i<NF;i++)if($i=="src"){print $(i+1);exit}}')
+  valid_ip "$value" || return 1
+  printf '%s' "$value"
+}
+rule() { iptables -w 5 "$1" OUTPUT -s "$2/32" -p tcp --tcp-flags RST RST -m comment --comment "$TAG" -j DROP; }
+capable() {
+  local ambient bounding
+  ambient=$(systemctl show openflux-node-v2@00000000000000000000000000000000.service -p AmbientCapabilities --value)
+  bounding=$(systemctl show openflux-node-v2@00000000000000000000000000000000.service -p CapabilityBoundingSet --value)
+  [[ " $ambient " == *' cap_net_raw '* && " $bounding " == *' cap_net_raw '* ]]
+}
+if [[ "$1" == prepare ]]; then
+  command -v iptables >/dev/null
+  address >/dev/null
+  capable
+  systemctl enable "$UNIT.service" "$UNIT.timer" >/dev/null
+  systemctl restart "$UNIT.service"
+  systemctl start "$UNIT.timer"
+elif [[ "$1" == apply ]]; then
+  install -d -m 755 /run/openflux-panel-v2-l3
+  exec 9>/run/openflux-panel-v2-l3/lock
+  flock -w 10 9
+  CURRENT=$(address)
+  rule -C "$CURRENT" 2>/dev/null || rule -I "$CURRENT"
+  # Remove only our exact tagged rule for old addresses, after installing the new one.
+  # No table/chain flush, no deletion of legacy or administrator rules.
+  while read -r OLD; do
+    OLD=${OLD%/32}
+    valid_ip "$OLD" || continue
+    [[ "$OLD" != "$CURRENT" ]] || continue
+    while rule -C "$OLD" 2>/dev/null; do rule -D "$OLD"; done
+  done < <(iptables -w 5 -S OUTPUT | awk -v tag="$TAG" '$0 ~ tag {for(i=1;i<NF;i++)if($i=="-s")print $(i+1)}')
+  printf '%s\n' "$CURRENT" > /run/openflux-panel-v2-l3/.address-new
+  chmod 644 /run/openflux-panel-v2-l3/.address-new
+  mv -f /run/openflux-panel-v2-l3/.address-new /run/openflux-panel-v2-l3/address
+  exit 0
+fi
+AVAILABLE=false CAP=false RULE=false PERSIST=false TIMER=false
+command -v iptables >/dev/null && AVAILABLE=true
+CURRENT=$(address || true)
+capable && CAP=true
+if [[ "$AVAILABLE" == true && -n "$CURRENT" ]] && rule -C "$CURRENT" 2>/dev/null; then RULE=true; fi
+if systemctl is-enabled --quiet "$UNIT.service" && systemctl is-enabled --quiet "$UNIT.timer"; then PERSIST=true; fi
+systemctl is-active --quiet "$UNIT.timer" && TIMER=true
+printf '{"available":%s,"cap_net_raw":%s,"rule":%s,"persistent":%s,"monitoring":%s,"egress_ip":"%s"}\n' "$AVAILABLE" "$CAP" "$RULE" "$PERSIST" "$TIMER" "$CURRENT"

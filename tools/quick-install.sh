@@ -1,0 +1,118 @@
+#!/bin/bash
+# tools/make-installer.sh appends the verified panel release and the call to main.
+set -euo pipefail
+set +x
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+fail() { echo "$*" >&2; exit 1; }
+
+choose_address() {
+  local ip choice
+  local addresses=(127.0.0.1)
+  echo 'Как открывать панель?'
+  echo '  0) Только на сервере или через SSH (по умолчанию)'
+  for ip in $(hostname -I); do
+    [[ $ip =~ ^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\. && $ip =~ ^[0-9.]+$ ]] || continue
+    echo "  ${#addresses[@]}) http://$ip:8080/ (только для доверенной сети, без шифрования)"
+    addresses+=("$ip")
+  done
+  choice=0
+  if (( ${#addresses[@]} > 1 )); then
+    while true; do
+      read -rp 'Номер [0]: ' choice
+      choice=${choice:-0}
+      [[ $choice =~ ^(0|[1-9][0-9]{0,3})$ ]] && (( choice < ${#addresses[@]} )) && break
+      echo 'Выберите номер из списка.'
+    done
+  fi
+  host=${addresses[choice]}
+  port=18084
+  if [[ $host != 127.0.0.1 ]]; then port=8080; fi
+  origin=http://$host:$port
+}
+
+configure_password() {
+  local version arch node password again
+  version=$(sed -n 's/^NODE_VERSION=//p' installer/install-v2.sh)
+  case $(uname -m) in
+    x86_64) arch=x64;;
+    aarch64) arch=arm64;;
+    *) fail 'Требуется amd64 или arm64.';;
+  esac
+  node=$root/runtime/node-v$version-linux-$arch/bin/node
+  [[ -x $node ]] || fail 'Не найден Node.js установленной версии панели. Проверьте раздел про пароль в docs/install.md.'
+  while true; do
+    IFS= read -rsp 'Пароль панели (от 8 символов): ' password
+    echo
+    if (( ${#password} < 8 || $(printf %s "$password" | wc -c) > 1024 )); then
+      echo 'Нужно от 8 символов до 1024 байт.'
+      continue
+    fi
+    IFS= read -rsp 'Повторите пароль: ' again
+    echo
+    [[ "$password" == "$again" ]] && break
+    echo 'Пароли не совпадают.'
+  done
+  [[ ! -e "$root/data/password.json" ]] || fail 'Пароль уже задан.'
+  printf '%s\n' "$password" | runuser -u openflux -- "$node" "$root/app/current/dist/server/password-cli.js" "$root"
+}
+
+# Keep a snapshot even when the new service passes the built-in rollback checks.
+backup_data() (
+  set -e
+  umask 077
+  local archive
+  archive=$(mktemp /root/openflux-data-XXXXXXXX.tgz)
+  trap 'systemctl start openflux-panel-v2.service' EXIT
+  systemctl stop openflux-panel-v2.service
+  tar -C "$root" -czf "$archive" data
+  echo "Резервная копия: $archive"
+)
+
+main() {
+  local expected=$1
+  shift
+  [[ $# == 0 || ( $# == 1 && $1 == --check ) ]] || fail 'Использование: bash install.sh [--check]'
+  work=$(mktemp -d /tmp/openflux-quick.XXXXXXXX)
+  trap 'rm -rf -- "$work"' EXIT
+  cd "$work"
+  base64 -d > files.tar || fail 'Не удалось прочитать архив. Скачайте установщик заново.'
+  echo "$expected  files.tar" | sha256sum --check --status || fail 'Файл повреждён. Скачайте установщик заново.'
+  tar -xf files.tar --no-same-owner
+  if [[ ${1:-} == --check ]]; then
+    bash installer/install-release.sh --check
+    return
+  fi
+  (( EUID == 0 )) || fail 'Запустите установщик через sudo или от root.'
+  exec </dev/tty || fail 'Для установки требуется интерактивный терминал.'
+  local root=/var/lib/openflux-panel host port origin
+  export npm_config_progress=false npm_config_update_notifier=false
+  local unit=/etc/systemd/system/openflux-panel-v2.service
+  if [[ -f /etc/openflux-panel-v2.conf ]]; then
+    [[ $(head -n1 /etc/openflux-panel-v2.conf) == "$root" && -f $unit ]] || fail 'Обнаружена нестандартная установка. Используйте tools/deploy.sh.'
+    host=$(sed -n 's/^Environment=PANEL_HOST=//p' "$unit")
+    port=$(sed -n 's/^Environment=PANEL_PORT=//p' "$unit")
+    origin=$(sed -n 's/^Environment=PANEL_ORIGIN=//p' "$unit")
+    [[ -n $host && -n $port ]] || fail 'Не удалось определить адрес установленной панели.'
+    if cmp -s release/BUILD.json "$root/app/current/BUILD.json"; then
+      echo 'Эта версия панели уже установлена.'
+    else
+      local answer
+      read -rp 'Заменить установленную сборку? Панель ненадолго остановится. [y/N] ' answer
+      [[ $answer == y || $answer == Y ]] || return 0
+      bash installer/install-release.sh --check
+      backup_data
+      bash installer/install-release.sh --listen "$host" --port "$port" --origin "$origin"
+    fi
+  else
+    [[ ! -e $root && ! -e $unit ]] || fail 'Найдены файлы предыдущей установки. Проверьте конфигурацию.'
+    choose_address
+    echo 'Устанавливаю OpenFlux Admin Panel…'
+    bash installer/install-release.sh --listen "$host" --port "$port" --origin "$origin"
+  fi
+  if [[ ! -e "$root/data/password.json" ]]; then configure_password; fi
+  echo "Адрес панели: ${origin:-http://127.0.0.1:$port}/"
+  if [[ $host == 127.0.0.1 ]]; then
+    echo "Для доступа с компьютера откройте туннель: ssh -N -L $port:127.0.0.1:$port USER@SERVER"
+  fi
+}

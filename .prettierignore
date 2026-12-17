@@ -1,0 +1,10 @@
+# Generated, vendored or not owned by the TypeScript panel
+dist/
+release/
+artifacts/
+test-results/
+playwright-report/
+package-lock.json
+# Prose and acceptance records are edited by hand
+docs/
+*.md

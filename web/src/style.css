@@ -1,0 +1,582 @@
+html {
+  color-scheme: dark;
+  background: #16171a;
+  --panel-surface: #1e1f23;
+  --panel-raised: #27282d;
+  --panel-border: #37383e;
+  --panel-border-strong: #505058;
+  --panel-text: #e9e2d9;
+  --panel-muted: #aaa49d;
+  --panel-accent: #e38a9b;
+}
+body {
+  margin: 0;
+}
+html,
+.v-application {
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+.v-application {
+  color: var(--panel-text);
+}
+.v-main {
+  background: #16171a;
+}
+.v-navigation-drawer {
+  background: #1b1c20 !important;
+  border-color: #303137 !important;
+}
+.v-app-bar {
+  background: #1b1c20 !important;
+  border-color: #303137 !important;
+}
+.v-app-bar .v-toolbar__content {
+  padding-inline: 12px 20px;
+}
+.panel-brand {
+  display: flex;
+  align-items: center;
+  height: 76px;
+  padding: 0 20px;
+  border-bottom: 1px solid #303137;
+}
+.panel-brand-name {
+  color: #eee4dc;
+  font-size: 1.04rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.panel-navigation {
+  padding: 14px 10px !important;
+}
+.panel-navigation .v-list-item {
+  min-height: 44px;
+  margin-block: 3px;
+  border: 1px solid transparent;
+  border-radius: 10px !important;
+  color: #b8b2aa;
+}
+.panel-navigation .v-list-item .v-icon {
+  color: #9f9b98;
+}
+.panel-navigation .v-list-item:hover {
+  background: #292a2f;
+  color: var(--panel-text);
+}
+.panel-navigation .v-list-item--active {
+  background: #352b30 !important;
+  border-color: #694650;
+  color: #f0d7dc !important;
+}
+.panel-navigation .v-list-item--active .v-icon {
+  color: var(--panel-accent);
+}
+.panel-navigation .v-list-item__overlay {
+  opacity: 0 !important;
+}
+.v-card {
+  background: var(--panel-surface) !important;
+  border: 1px solid var(--panel-border) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 10px 24px #08090c14 !important;
+}
+.v-dialog .v-card {
+  box-shadow: 0 24px 70px #08090c90 !important;
+}
+.v-alert {
+  border: 1px solid currentColor;
+  border-radius: 12px !important;
+}
+.v-btn {
+  border: 1px solid var(--panel-border-strong);
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+.v-btn--variant-flat:not(.bg-primary):not(.bg-error),
+.v-btn--variant-tonal {
+  background: var(--panel-raised);
+  color: var(--panel-text);
+}
+.v-btn.bg-primary {
+  background: #433139 !important;
+  border-color: #a66a79 !important;
+  color: #f4e3e3 !important;
+}
+.v-btn.bg-error {
+  background: #492c33 !important;
+  border-color: #b56b77 !important;
+  color: #f7d9dd !important;
+}
+.v-btn--variant-text {
+  background: #232429;
+  border-color: #414248;
+  color: #d0c8bf;
+}
+.v-btn--variant-text.text-error {
+  color: rgb(var(--v-theme-error));
+}
+.v-btn:not(.v-btn--disabled):hover {
+  background: #36343a !important;
+  border-color: #83717a !important;
+}
+.v-btn.bg-primary:not(.v-btn--disabled):hover {
+  background: #533740 !important;
+  border-color: #d38999 !important;
+}
+.v-btn.bg-error:not(.v-btn--disabled):hover {
+  background: #5b343c !important;
+  border-color: #e48a99 !important;
+}
+/* Tabs are buttons in Vuetify: keep them flat and underline the selected one. */
+.v-tabs {
+  border-bottom: 1px solid var(--panel-border);
+}
+.v-tabs .v-tab.v-btn,
+.v-tabs .v-tab.v-btn:not(.v-btn--disabled):hover {
+  /* The global 40px button height would push the underline below the tab bar. */
+  min-height: 0;
+  padding-block: 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+.v-tabs .v-tab.v-btn:not(.v-btn--disabled):hover {
+  color: rgb(var(--v-theme-on-surface));
+}
+.v-tabs .v-tab.v-tab--selected {
+  color: rgb(var(--v-theme-on-surface));
+  border-bottom: 2px solid rgb(var(--v-theme-primary)) !important;
+}
+.v-field {
+  background: #26272b;
+  border-radius: 10px !important;
+}
+.v-field--variant-outlined .v-field__outline {
+  color: #777177;
+  --v-field-border-opacity: 0.64;
+}
+.v-field--focused .v-field__outline {
+  color: var(--panel-accent);
+  --v-field-border-opacity: 1;
+}
+.v-field__input {
+  color: var(--panel-text);
+}
+.v-field input::placeholder,
+.v-field textarea::placeholder {
+  color: #928c88;
+}
+.v-label,
+.v-field-label {
+  color: #b3ada6;
+}
+.v-table {
+  background: transparent !important;
+}
+.v-table .v-table__wrapper > table > thead > tr > th {
+  color: #aaa49d;
+  font-weight: 650;
+  background: #24252a;
+}
+.v-table .v-table__wrapper > table > tbody > tr > td {
+  border-color: #323338;
+}
+.v-table .v-table__wrapper > table > tbody > tr:hover {
+  background: #292a2e;
+}
+.v-data-table-footer {
+  border-top: 1px solid var(--panel-border);
+}
+.v-menu .v-list,
+.v-overlay .v-list {
+  background: #27282c;
+  border: 1px solid var(--panel-border-strong);
+  border-radius: 12px !important;
+  box-shadow: 0 16px 38px #090a0d66;
+}
+.v-menu .v-list-item--active,
+.v-overlay .v-list-item--active {
+  background: #3a2e34;
+  color: #f0d7dc;
+}
+.page-title {
+  font-size: 1.5rem;
+  line-height: 1.35;
+}
+.app-page-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.section-title {
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+}
+.v-btn {
+  text-transform: none;
+  letter-spacing: 0;
+  min-height: 40px;
+  height: auto;
+  padding-block: 8px;
+}
+.v-btn__content {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.v-card,
+.v-alert,
+.v-list-item,
+.v-col {
+  min-width: 0;
+}
+.v-card {
+  overflow-wrap: anywhere;
+}
+.v-field__input {
+  min-width: 0;
+}
+.panel-container {
+  max-width: 1120px;
+}
+.node-name {
+  overflow-wrap: anywhere;
+}
+.service-log {
+  max-height: 420px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.05);
+  font-family: ui-monospace, 'DejaVu Sans Mono', monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.service-log time {
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}
+.service-log .warning span {
+  color: rgb(var(--v-theme-warning));
+}
+.service-log .error span {
+  color: rgb(var(--v-theme-error));
+}
+.setup-steps {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.setup-steps li.done .text-body-2 {
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+.setup-step-body {
+  min-width: 0;
+}
+.setup-step-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 24px;
+}
+.node-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.node-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.node-actions {
+  margin-top: auto;
+  padding-top: 8px;
+}
+.node-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.login-card {
+  max-width: 440px;
+}
+.profile-qr {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto 20px;
+  background: white;
+}
+.profile-qr-button {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  margin: 0 auto 20px;
+  background: white;
+  cursor: pointer;
+}
+.profile-qr-button .profile-qr {
+  margin-bottom: 0;
+}
+.profile-qr-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+.profile-qr-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 200px;
+  padding: 8px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.profile-qr-tile:hover {
+  border-color: rgb(var(--v-theme-primary));
+}
+.profile-qr-tile .profile-qr {
+  margin: 0;
+}
+.profile-copy-snackbar {
+  padding: 0;
+}
+a {
+  color: rgb(var(--v-theme-primary));
+  text-underline-offset: 3px;
+}
+:where(a, button, summary, input, textarea, [tabindex]):focus-visible {
+  outline: 3px solid rgb(var(--v-theme-primary));
+  outline-offset: 3px;
+}
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+@media (max-width: 599px) {
+  .panel-container {
+    padding-inline: 16px;
+  }
+  .v-application .v-dialog > .v-overlay__content {
+    margin: 12px;
+    width: calc(100% - 24px);
+    max-width: calc(100% - 24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
+
+.list-progress {
+  min-height: 4px;
+  margin-bottom: 16px;
+}
+
+#node-list {
+  scroll-margin-top: 80px;
+}
+
+.nodes-table-card {
+  min-width: 0;
+  max-width: 100%;
+}
+.nodes-table .v-table__wrapper {
+  overflow-x: auto;
+}
+.nodes-table table {
+  min-width: 760px;
+}
+.node-table-name {
+  display: block;
+  min-width: 140px;
+  max-width: 240px;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.node-table-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+.nodes-table .node-table-actions {
+  align-items: center;
+  gap: 4px;
+}
+.node-power-switch {
+  flex: 0 0 40px;
+  width: 40px;
+}
+.node-power-switch .v-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.node-power-switch .v-selection-control {
+  min-height: 36px;
+  justify-content: center;
+}
+.nodes-table .v-data-table-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+}
+@media (max-width: 599px) {
+  .nodes-table .v-data-table-footer__items-per-page {
+    margin-inline-end: 0;
+  }
+}
+
+#node-table {
+  scroll-margin-top: 80px;
+}
+.nodes-table .v-data-table-footer__items-per-page {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.nodes-table th {
+  white-space: nowrap;
+}
+.nodes-table td:not(:first-child) {
+  overflow-wrap: normal;
+}
+.nodes-table td:nth-child(2) {
+  min-width: 130px;
+}
+
+.node-table-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (min-width: 960px) {
+  .node-filter {
+    flex: 0 0 calc((100% - 4 * var(--v-col-gap-x)) / 5);
+    max-width: calc((100% - 4 * var(--v-col-gap-x)) / 5);
+  }
+}
+
+.table-icon-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 32px;
+  border-radius: 4px;
+  vertical-align: middle;
+  cursor: help;
+}
+.table-icon-action-hint {
+  display: inline-flex;
+  border-radius: 8px;
+}
+.nodes-table .node-icon-action {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+.nodes-table .node-table-actions .node-icon-action {
+  background: transparent;
+  border-color: transparent;
+}
+.nodes-table .node-table-actions .node-icon-action:not(.v-btn--disabled):hover {
+  background: #303038 !important;
+  border-color: transparent !important;
+}
+.nodes-table .v-data-table__td {
+  padding-inline: 12px;
+}
+@media (pointer: coarse) {
+  .nodes-table .node-icon-action {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Phone: three columns (name with transport, state icons, actions) fit without sideways scrolling. */
+.node-table-state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.node-table-transport {
+  display: block;
+  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+@media (max-width: 599px) {
+  .nodes-table table {
+    min-width: 0;
+  }
+  .nodes-table td:nth-child(2) {
+    min-width: 0;
+  }
+  .nodes-table .v-data-table__td,
+  .nodes-table .v-data-table__th {
+    padding-inline: 6px;
+  }
+  .node-table-name {
+    min-width: 0;
+    max-width: none;
+  }
+}

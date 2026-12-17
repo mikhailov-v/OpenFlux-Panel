@@ -1,0 +1,225 @@
+import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import type { AccountProvider } from '../../shared/models.js';
+import {
+  mailruConfigured,
+  saveMailruProfile,
+  loadMaxProfile,
+  requireProfile,
+  saveMaxProfile,
+  type MaxProfile,
+} from './account-profiles.js';
+import { ApiError } from './errors.js';
+import { Jobs, resourceLocked, type JobHandler, type StoredJob } from './jobs.js';
+import { syncDirectory } from './node-files.js';
+import { Cups, cupsConfigured } from './cups.js';
+import { Nodes } from './nodes.js';
+import { Registry } from './registry.js';
+import { YandexAccount } from './yandex/account.js';
+import { YandexLogin } from './yandex/login.js';
+import { MaxLogin } from './max-login.js';
+import { MaxWebLogin, type MaxWebAction } from './max-web-login.js';
+
+export class Accounts {
+  private sessions = new Map<string, YandexAccount>();
+  private logins = new Map<string, YandexLogin>();
+  private maxLogin = new MaxLogin();
+  private maxWebLogin = new MaxWebLogin();
+
+  readonly cups: Cups;
+  constructor(
+    private registry: Registry,
+    private nodes: Nodes,
+    private jobs: Jobs,
+    private ownerValid: (owner: string) => boolean,
+  ) {
+    this.cups = new Cups(registry, jobs);
+    for (const name of readdirSync(registry.layout.accounts)) {
+      const match = /^deleting-(yandex|[a-f0-9]{32})$/.exec(name);
+      if (match) this.finishDeletion(match[1]!);
+    }
+    nodes.requireYandexSession = (id) => {
+      const account = this.yandex(id);
+      account.assertAvailable();
+      account.require();
+    };
+  }
+
+  yandex(id: string) {
+    requireProfile(this.registry, id, 'yandex');
+    let account = this.sessions.get(id);
+    if (!account) {
+      account = new YandexAccount(this.registry, this.nodes, this.jobs, undefined, undefined, undefined, id);
+      this.sessions.set(id, account);
+    }
+    return account;
+  }
+
+  login(id: string) {
+    const account = this.yandex(id);
+    let login = this.logins.get(id);
+    if (!login) {
+      login = new YandexLogin((user) => account.verifyExpected(user), this.ownerValid);
+      this.logins.set(id, login);
+    }
+    return login;
+  }
+
+  cancelOwner(owner: string) {
+    for (const login of this.logins.values()) login.cancelOwner(owner);
+    this.maxLogin.cancelOwner(owner);
+    this.maxWebLogin.cancelOwner(owner);
+  }
+  close() {
+    for (const login of this.logins.values()) login.close();
+    this.maxLogin.close();
+    this.maxWebLogin.close();
+  }
+
+  handlers(): Record<string, JobHandler> {
+    const target = (job: StoredJob) => this.yandex(job.resource.slice('account:'.length));
+    const handler: JobHandler = {
+      uncertain: true,
+      run: (job) => target(job).execute(job),
+      reconcile: (job) => target(job).reconcile(job),
+      cancel: async (job) => {
+        await target(job).reconcile(job);
+      },
+    };
+    return Object.fromEntries(
+      ['yandex.upload', 'yandex.refresh', 'yandex.logout', 'yandex.resource'].map((kind) => [kind, handler]),
+    );
+  }
+
+  create(provider: AccountProvider, name: string) {
+    if (!name.trim()) throw new ApiError(400, 'invalid_name', 'Укажите название аккаунта');
+    return this.registry.createAccount(provider, name);
+  }
+
+  list() {
+    const links = this.nodes.accountLinks();
+    const names = new Map(this.registry.listNodes().map((node) => [node.id, node.name]));
+    return this.registry.listAccounts().map((profile) => {
+      const linked_nodes = (links.get(profile.id) ?? []).map((n) => ({
+        id: n.id,
+        name: names.get(n.id) ?? n.id,
+        deleted: n.deleted,
+      }));
+      const nodes = linked_nodes.map((n) => n.id);
+      if (profile.provider === 'yandex') return { ...profile, linked_nodes, ...this.yandex(profile.id).status(nodes) };
+      if (profile.provider === 'cups')
+        return {
+          ...profile,
+          linked_nodes,
+          nodes,
+          configured: cupsConfigured(this.registry, profile.id),
+          busy: this.cups.busy(profile.id),
+        };
+      if (profile.provider === 'mailru')
+        return { ...profile, linked_nodes, nodes, configured: mailruConfigured(this.registry, profile.id) };
+      const credentials = loadMaxProfile(this.registry, profile.id);
+      return { ...profile, linked_nodes, configured: !!credentials, viewer_id: credentials?.viewer_id, nodes };
+    });
+  }
+
+  private assertUnused(id: string) {
+    if (this.nodes.hasPendingAccountJob(id) || this.nodes.linkedAccounts(id).length)
+      throw new ApiError(409, 'account_in_use', 'Аккаунт используется нодой или её заданием');
+  }
+
+  private assertMailruIdle(id: string) {
+    const active = this.registry.transaction((db) => resourceLocked(db, 'account:' + id));
+    if (active) throw new ApiError(409, 'account_busy', 'Дождитесь создания документа Mail.ru');
+  }
+
+  setMailru(id: string, cookies: string) {
+    this.assertMailruIdle(id);
+    requireProfile(this.registry, id, 'mailru');
+    saveMailruProfile(this.registry, id, cookies);
+    return { ok: true };
+  }
+
+  setMax(id: string, profile: MaxProfile) {
+    requireProfile(this.registry, id, 'max');
+    this.assertUnused(id);
+    saveMaxProfile(this.registry, id, profile);
+    return { ok: true };
+  }
+
+  async startMaxLogin(owner: string, id: string, phone: string) {
+    requireProfile(this.registry, id, 'max');
+    this.assertUnused(id);
+    return this.maxLogin.start(owner, id, phone);
+  }
+
+  async confirmMaxLogin(owner: string, id: string, attempt: string, code: string) {
+    requireProfile(this.registry, id, 'max');
+    this.assertUnused(id);
+    const profile = await this.maxLogin.confirm(owner, id, attempt, code);
+    this.setMax(id, profile);
+    return { ok: true, viewer_id: profile.viewer_id };
+  }
+
+  async startMaxWeb(owner: string, id: string, phone: string) {
+    requireProfile(this.registry, id, 'max');
+    this.assertUnused(id);
+    return this.maxWebLogin.start(owner, id, phone);
+  }
+
+  async frameMaxWeb(owner: string, id: string, attempt: string) {
+    requireProfile(this.registry, id, 'max');
+    this.assertUnused(id);
+    const result = await this.maxWebLogin.frame(owner, id, attempt);
+    if (result.stage !== 'done') return result;
+    this.setMax(id, result.profile);
+    return { stage: 'done' as const };
+  }
+
+  async inputMaxWeb(owner: string, id: string, attempt: string, action: MaxWebAction) {
+    requireProfile(this.registry, id, 'max');
+    this.assertUnused(id);
+    return this.maxWebLogin.input(owner, id, attempt, action);
+  }
+
+  cancelMaxWeb(owner: string, id: string, attempt: string) {
+    requireProfile(this.registry, id, 'max');
+    this.maxWebLogin.cancelAttempt(owner, id, attempt);
+    return { ok: true };
+  }
+
+  private finishDeletion(id: string) {
+    const directory = this.registry.layout.accountDirectory(id);
+    const staged = join(this.registry.layout.accounts, 'deleting-' + id);
+    if (existsSync(staged)) {
+      if (this.registry.getAccount(id)) renameSync(staged, directory);
+      else rmSync(staged, { recursive: true });
+      syncDirectory(this.registry.layout.accounts);
+    }
+  }
+
+  remove(id: string) {
+    const profile = requireProfile(this.registry, id);
+    if (profile.provider === 'yandex') this.yandex(id).assertAvailable();
+    if (profile.provider === 'cups' && this.cups.busy(id))
+      throw new ApiError(409, 'account_busy', 'Дождитесь операции Cups.online.');
+    if (profile.provider === 'mailru') this.assertMailruIdle(id);
+    this.assertUnused(id);
+    this.logins.get(id)?.close();
+    this.maxLogin.cancel(id);
+    this.maxWebLogin.cancel(id);
+    this.logins.delete(id);
+    this.sessions.delete(id);
+    const directory = this.registry.layout.accountDirectory(id);
+    const staged = join(this.registry.layout.accounts, 'deleting-' + id);
+    try {
+      if (existsSync(directory)) {
+        renameSync(directory, staged);
+        syncDirectory(this.registry.layout.accounts);
+      }
+      this.registry.transaction((db) => db.prepare('DELETE FROM accounts WHERE id=?').run(id));
+    } finally {
+      this.finishDeletion(id);
+    }
+    return { ok: true };
+  }
+}
