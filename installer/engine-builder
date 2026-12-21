@@ -1,0 +1,31 @@
+#!/bin/bash
+# One request per systemd socket. Only the exact upstream revision is variable.
+set -euo pipefail
+umask 077
+export PATH=/usr/bin:/bin
+IFS= read -rt 10 -n 41 commit
+[[ $commit =~ ^[a-f0-9]{40}$ ]] || exit 2
+case $(uname -m) in
+  x86_64) arch=amd64; hash=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f ;;
+  aarch64) arch=arm64; hash=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428 ;;
+  *) exit 2 ;;
+esac
+work=$(mktemp -d /var/tmp/openflux-build.XXXXXXXX)
+trap 'chmod -R u+w "$work"; rm -rf -- "$work"' EXIT
+cd "$work"
+if (( $(df -Pk . | awk 'END {print $4}') < 2097152 )); then echo space; exit 1; fi
+fetch() { curl --proto '=https' --proto-redir '=https' --max-time 480 --retry 2 -fsSL "$1" -o "$2"; }
+echo toolchain
+fetch "https://go.dev/dl/go1.26.12.linux-$arch.tar.gz" go.tar.gz
+echo "$hash  go.tar.gz" | sha256sum --check --status
+tar -xzf go.tar.gz
+echo sources
+fetch "https://codeload.github.com/OpenFluxTeam/OpenFlux/tar.gz/$commit" source.tar.gz
+tar -xzf source.tar.gz
+cd "OpenFlux-$commit"
+export GOPATH="$work/modules" HOME="$work" TMPDIR="$work" GOTOOLCHAIN=local GOMAXPROCS=1 GOMEMLIMIT=380MiB CGO_ENABLED=0
+export GOPROXY=https://proxy.golang.org GOWORK=off
+echo compiling
+"$work/go/bin/go" build -p=1 -mod=readonly -buildvcs=false -trimpath -ldflags "-s -w" -o "$work/openflux" . </dev/null
+echo "binary $(stat -c %s "$work/openflux") $(sha256sum "$work/openflux" | cut -d' ' -f1)"
+cat "$work/openflux"

@@ -1,0 +1,47 @@
+#!/bin/bash
+# The browser for signing in to MAX: one per connection to /run/openflux-panel-v2/max-browser.sock
+# (openflux-max-browser@.service). It runs as a temporary user that cannot read the panel's files,
+# in its own /tmp, with Chromium's sandbox on. The connection is this script's stdin and stdout;
+# Chromium is controlled over it (CDP, --remote-debugging-pipe), so no debugging port is opened,
+# and it quits when the panel closes the connection.
+set -euo pipefail
+export PATH=/usr/bin:/bin
+# The page size the panel shows and clicks on (server/core/max-web-login.ts).
+WIDTH=760 HEIGHT=750
+for program in /usr/bin/Xvfb /usr/bin/chromium; do
+  [[ -x $program ]] || { echo "$program is missing: sudo apt-get install chromium xvfb" >&2; exit 2; }
+done
+# /tmp is private to this browser (PrivateTmp): the profile, the display socket and the cache go with it.
+export HOME=/tmp/home DISPLAY=:99 TZ=Europe/Moscow LANG=ru_RU.UTF-8
+mkdir -p "$HOME"
+# Reachable only through its socket in the private /tmp: no TCP, no abstract socket.
+Xvfb "$DISPLAY" -screen 0 "${WIDTH}x${HEIGHT}x24" -nolisten tcp -nolisten local &
+for _ in {1..100}; do [[ -S /tmp/.X11-unix/X99 ]] && break; sleep 0.1; done
+[[ -S /tmp/.X11-unix/X99 ]] || { echo 'Xvfb did not start' >&2; exit 2; }
+# Commands arrive on fd 3 and replies leave on fd 4: both are the connection. The pipe marks the
+# browser as automated (navigator.webdriver), and MAX refuses such browsers; a person drives this one.
+# No downloads, updates or on-device models in the background and audio in the browser process:
+# about 100 MB less on a 1 GB board.
+exec /usr/bin/chromium \
+  --remote-debugging-pipe \
+  --disable-blink-features=AutomationControlled \
+  --disable-background-networking \
+  --disable-component-update \
+  --disable-extensions \
+  --disable-sync \
+  --disable-default-apps \
+  --disable-breakpad \
+  --no-pings \
+  --mute-audio \
+  --disable-features=Translate,MediaRouter,OptimizationHints,OptimizationGuideModelDownloading,OnDeviceModelService,AudioServiceOutOfProcess \
+  --user-data-dir="$HOME/profile" \
+  --lang=ru-RU \
+  --disable-dev-shm-usage \
+  --disable-gpu \
+  --ozone-platform=x11 \
+  --password-store=basic \
+  --no-first-run \
+  --no-default-browser-check \
+  --window-position=0,0 \
+  --window-size="$WIDTH,$HEIGHT" \
+  about:blank 3<&0 4>&1 </dev/null >/dev/null

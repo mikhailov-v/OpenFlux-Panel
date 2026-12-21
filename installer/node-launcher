@@ -1,0 +1,70 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CONFIG=/etc/openflux-panel-v2.conf
+[[ -f "$CONFIG" && ! -L "$CONFIG" && $(stat -c %u "$CONFIG") == 0 ]] || exit 2
+mapfile -t settings < "$CONFIG"
+ROOT=${settings[0]:-}
+[[ "$ROOT" =~ ^/[A-Za-z0-9_./-]+$ && "$ROOT" != / && "$(realpath -e "$ROOT")" == "$ROOT" ]] || exit 2
+check=false
+if [[ ${1:-} == --check ]]; then check=true; shift; fi
+[[ $# == 1 && "$1" =~ ^[0-9a-f]{32}$ ]] || exit 2
+DIR=$ROOT/data/nodes/$1
+[[ -d "$DIR" && "$(realpath -e "$DIR")" == "$DIR"  ]] || exit 2
+REVISION=$(readlink "$DIR/current")
+[[ "$REVISION" =~ ^revisions/[0-9a-f]{32}$ ]] || exit 2
+REV=$DIR/$REVISION
+[[ "$(realpath -e "$REV")" == "$REV" && -f "$REV/node.conf" && ! -L "$REV/node.conf" && -f "$REV/channel.key" && ! -L "$REV/channel.key" ]] || exit 2
+ENGINE=$(realpath -e "$DIR/engine")
+case "$ENGINE" in "$ROOT"/runtime/engines/*/openflux) ;; *) exit 2 ;; esac
+[[ -f "$ENGINE" && -x "$ENGINE" ]] || exit 2
+if grep -Eq '^Mode[[:space:]]*=[[:space:]]*l3[[:space:]]*$' "$REV/node.conf"; then
+    READY=/run/openflux-panel-v2-l3/address
+    [[ -f "$READY" && ! -L "$READY" && $(stat -c %u "$READY") == 0 ]] || exit 2
+    CURRENT=$(ip -4 route get 8.8.8.8 | awk '{for(i=1;i<NF;i++)if($i=="src"){print $(i+1);exit}}')
+    [[ -n "$CURRENT" && $(cat "$READY") == "$CURRENT" ]] || exit 2
+fi
+[[ "$check" == true ]] && exit 0
+cd "$DIR"
+args=(--config=current/node.conf)
+mailru=false
+if grep -Fxq '[Transport "mailru"]' "$REV/node.conf"; then mailru=true; fi
+if [[ "$mailru" == true || -e "$REV/account-id" || -L "$REV/account-id" ]]; then
+    [[ -f "$REV/account-id" && ! -L "$REV/account-id" ]] || exit 2
+    ACCOUNT_ID=$(cat "$REV/account-id")
+    [[ "$ACCOUNT_ID" == yandex || "$ACCOUNT_ID" =~ ^[a-f0-9]{32}$ ]] || exit 2
+    if [[ "$mailru" == true ]]; then
+        ACCOUNT=$ROOT/data/accounts/$ACCOUNT_ID/mailru.json
+        [[ -f "$ACCOUNT" && "$(realpath -e "$ACCOUNT")" == "$ACCOUNT" ]] || exit 2
+        DOC=$(sed -n '/^URL = /{s/^URL = //;p;q;}' "$REV/node.conf")
+        [[ "$DOC" =~ ^https://cloud\.mail\.ru/public/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$ ]] || exit 2
+        [[ ! -L cookies.json && ! -L mailru-seed ]] || exit 2
+        umask 077
+        SEED=$(mktemp .mailru-seed.XXXXXXXX)
+        STAMP=$(mktemp .mailru-stamp.XXXXXXXX)
+        trap 'rm -f -- "$SEED" "$STAMP"' EXIT
+        { printf '{"%s":' "$DOC"; cat "$ACCOUNT"; printf '}\n'; } > "$SEED"
+        # Keep cookies refreshed by the engine until the document, account or imported session changes.
+        { printf '%s\n' "$ACCOUNT_ID"; cat "$SEED"; } | sha256sum > "$STAMP"
+        if [[ ! -s cookies.json ]] || ! cmp -s "$STAMP" mailru-seed; then
+            rm -f -- mailru-seed
+            mv -fT -- "$SEED" cookies.json
+            mv -fT -- "$STAMP" mailru-seed
+        fi
+        rm -f -- "$SEED" "$STAMP"
+        trap - EXIT
+    else
+        ACCOUNT=$ROOT/data/accounts/$ACCOUNT_ID/cookies.txt
+        [[ -f "$ACCOUNT" && ! -L "$ACCOUNT" && "$(realpath -e "$ACCOUNT")" == "$ACCOUNT" ]] || exit 2
+        args+=(--yandex-cookies-file="$ACCOUNT")
+    fi
+fi
+if [[ -f "$REV/yandex-cookies.txt" && ! -L "$REV/yandex-cookies.txt" ]]; then args+=(--yandex-cookies-file=current/yandex-cookies.txt); fi
+# OpenFlux v0.18.0 sends Telemost data as 25 fps VP8 inter-frames; a client on v0.17.1 (and the apps built on it)
+# then receives almost nothing. Keyframes at 120 fps are what v0.17.1 sends, and both versions receive them.
+# v0.17.1 ignores TELEMOST_VP8_MODE and already defaults to 120 fps.
+if grep -Fxq '[Transport "telemost"]' "$REV/node.conf"; then export TELEMOST_VP8_MODE=kf TELEMOST_FPS=120; fi
+# Upstream MAX prints contacts and signaling credentials even without --debug.
+# Keep them out of journald. Lifecycle/IPC status remain available in the panel.
+if [[ -f "$REV/max.json" && ! -L "$REV/max.json" ]]; then exec >/dev/null 2>&1; fi
+exec "$ENGINE" "${args[@]}"
