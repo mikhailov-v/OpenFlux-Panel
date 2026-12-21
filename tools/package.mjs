@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 // The Node.js the installer ships; the build and its lockfile must come from the same one.
-const node = readFileSync('installer/install-v2.sh', 'utf8').match(/^NODE_VERSION=(\d+)\.\d+\.\d+$/m)?.[1];
-if (!node) throw new Error('installer/install-v2.sh has no NODE_VERSION');
+const node = readFileSync('installer/install.sh', 'utf8').match(/^NODE_VERSION=(\d+)\.\d+\.\d+$/m)?.[1];
+if (!node) throw new Error('installer/install.sh has no NODE_VERSION');
 if (process.versions.node.split('.')[0] !== node)
   throw new Error(`Build with Node.js ${node}, the version the installer ships (nvm use); this is ${process.version}`);
 // Reject tracked edits: BUILD.json must identify the sources actually built.

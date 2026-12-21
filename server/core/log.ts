@@ -2,7 +2,7 @@ import { pino, type Logger } from 'pino';
 
 /**
  * Structured JSON log on stdout; systemd stores it in the journal
- * (`journalctl -u openflux-panel-v2 -o cat`). Used by the HTTP process and the worker.
+ * (`journalctl -u openflux-panel -o cat`). Used by the HTTP process and the worker.
  *
  * Never pass passwords, cookies, tokens, keys or request bodies. The redaction list
  * is only a safety net for common field names.

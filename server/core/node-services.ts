@@ -94,7 +94,7 @@ export const nodeServices: NodeServices = {
           'show',
           '--no-pager',
           '--property=Id,LoadState,ActiveState,UnitFileState',
-          ...batch.map((id) => `openflux-node-v2@${id}.service`),
+          ...batch.map((id) => `openflux-node@${id}.service`),
         ],
         { timeout: 10000, maxBuffer: 256 * 1024 },
       );
@@ -105,7 +105,7 @@ export const nodeServices: NodeServices = {
             return [line.slice(0, i), line.slice(i + 1)];
           }),
         );
-        const id = fields.Id?.match(/^openflux-node-v2@([a-f0-9]{32})\.service$/)?.[1];
+        const id = fields.Id?.match(/^openflux-node@([a-f0-9]{32})\.service$/)?.[1];
         if (!id || !batch.includes(id)) continue;
         if (!['active', 'inactive', 'failed', 'activating', 'deactivating'].includes(fields.ActiveState ?? ''))
           throw Error('Unknown instance state');
@@ -122,7 +122,7 @@ export const nodeServices: NodeServices = {
     checkId(id);
     const current = probes.get(id);
     if (current) return current;
-    const pending = readCoreStatus(`/run/openflux-node-v2/${id}/ipc.sock`).finally(() => probes.delete(id));
+    const pending = readCoreStatus(`/run/openflux-node/${id}/ipc.sock`).finally(() => probes.delete(id));
     probes.set(id, pending);
     return pending;
   },

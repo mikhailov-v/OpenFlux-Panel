@@ -18,7 +18,7 @@ test('privileged L3 helper preserves foreign rules, handles route changes, repea
     helper,
     readFileSync('installer/l3-ctl', 'utf8')
       .replace('export PATH=/usr/sbin:/usr/bin:/sbin:/bin', `export PATH=${root}/bin:/usr/bin:/bin`)
-      .replaceAll('/run/openflux-panel-v2-l3', root + '/run'),
+      .replaceAll('/run/openflux-panel-l3', root + '/run'),
     { mode: 0o700 },
   );
   const stub = `#!/usr/bin/python3

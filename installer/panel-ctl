@@ -4,15 +4,15 @@ set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 [[ $# == 2 && "$2" =~ ^[0-9a-f]{32}$ ]] || exit 2
 case "$1" in
-start|restart) /usr/local/libexec/openflux-panel-v2-node --check "$2" ;;
+start|restart) /usr/local/libexec/openflux-panel-node --check "$2" ;;
 stop|logs) ;;
 *) exit 2 ;;
 esac
 case "$1" in
-start) exec systemctl enable --now "openflux-node-v2@$2.service" ;;
-stop) exec systemctl disable --now "openflux-node-v2@$2.service" ;;
-restart) exec systemctl restart "openflux-node-v2@$2.service" ;;
+start) exec systemctl enable --now "openflux-node@$2.service" ;;
+stop) exec systemctl disable --now "openflux-node@$2.service" ;;
+restart) exec systemctl restart "openflux-node@$2.service" ;;
 # Read-only: the latest lines of this one node's service, never other units.
-logs) exec journalctl --unit="openflux-node-v2@$2.service" --since=-7d --lines=300 --output=json \
+logs) exec journalctl --unit="openflux-node@$2.service" --since=-7d --lines=300 --output=json \
   --output-fields=MESSAGE,PRIORITY --no-pager --quiet ;;
 esac

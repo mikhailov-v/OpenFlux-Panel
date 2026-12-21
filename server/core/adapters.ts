@@ -117,7 +117,7 @@ export function configs(value: NodeSettings, id: string, max?: MaxCredentials) {
   if (value.transport === 'oneme') {
     const credentials = maxCredentials(max);
     return {
-      server: `[Interface]\nRole = exit\nMode = ${value.mode}\nEncryptionKeyFile = current/channel.key\nCookieStore = cookies.json\nIPCSocket = /run/openflux-node-v2/${id}/ipc.sock\n\n[Transport "oneme"]\nToken = ${credentials.server_token}\nUID = ${credentials.server_uid}\n`,
+      server: `[Interface]\nRole = exit\nMode = ${value.mode}\nEncryptionKeyFile = current/channel.key\nCookieStore = cookies.json\nIPCSocket = /run/openflux-node/${id}/ipc.sock\n\n[Transport "oneme"]\nToken = ${credentials.server_token}\nUID = ${credentials.server_uid}\n`,
       client: `[Interface]\nRole = client\nInbound = socks5\nSocks5 = 127.0.0.1:1080\nEncryptionKeyFile = channel.key\n\n[Transport "oneme"]\nToken = ${credentials.client_token}\nUID = ${credentials.server_uid}\n`,
     };
   }
@@ -126,7 +126,7 @@ export function configs(value: NodeSettings, id: string, max?: MaxCredentials) {
   const common = `EncryptionKeyFile = current/channel.key\nURL = ${url}\n`;
   const transport = `\n[Transport "${value.transport}"]\nURL = ${url}\n`;
   return {
-    server: `[Interface]\nRole = exit\nMode = ${value.mode}\n${context}${common}${value.transport === 'mailru' ? 'RefusePeerLogin = yes\n' : ''}CookieStore = cookies.json\nIPCSocket = /run/openflux-node-v2/${id}/ipc.sock\n${transport}`,
+    server: `[Interface]\nRole = exit\nMode = ${value.mode}\n${context}${common}${value.transport === 'mailru' ? 'RefusePeerLogin = yes\n' : ''}CookieStore = cookies.json\nIPCSocket = /run/openflux-node/${id}/ipc.sock\n${transport}`,
     // Exported client profile runs in its own directory, with a separate local key file.
     client: `[Interface]\nRole = client\nInbound = socks5\nSocks5 = 127.0.0.1:1080\n${context}EncryptionKeyFile = channel.key\nURL = ${url}\n${transport}`,
   };

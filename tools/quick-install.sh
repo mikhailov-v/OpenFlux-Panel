@@ -33,7 +33,7 @@ choose_address() {
 
 configure_password() {
   local version arch node password again
-  version=$(sed -n 's/^NODE_VERSION=//p' installer/install-v2.sh)
+  version=$(sed -n 's/^NODE_VERSION=//p' installer/install.sh)
   case $(uname -m) in
     x86_64) arch=x64;;
     aarch64) arch=arm64;;
@@ -63,8 +63,8 @@ backup_data() (
   umask 077
   local archive
   archive=$(mktemp /root/openflux-data-XXXXXXXX.tgz)
-  trap 'systemctl start openflux-panel-v2.service' EXIT
-  systemctl stop openflux-panel-v2.service
+  trap 'systemctl start openflux-panel.service' EXIT
+  systemctl stop openflux-panel.service
   tar -C "$root" -czf "$archive" data
   echo "Резервная копия: $archive"
 )
@@ -87,9 +87,12 @@ main() {
   exec </dev/tty || fail 'Для установки требуется интерактивный терминал.'
   local root=/var/lib/openflux-panel host port origin
   export npm_config_progress=false npm_config_update_notifier=false
-  local unit=/etc/systemd/system/openflux-panel-v2.service
-  if [[ -f /etc/openflux-panel-v2.conf ]]; then
-    [[ $(head -n1 /etc/openflux-panel-v2.conf) == "$root" && -f $unit ]] || fail 'Обнаружена нестандартная установка. Используйте tools/deploy.sh.'
+  local unit=/etc/systemd/system/openflux-panel.service
+  if [[ -e /etc/openflux-panel-v2.conf || -e /etc/systemd/system/openflux-panel-v2.service ]]; then
+    fail 'Обнаружена панель со старыми именами служб. Обновление не поддерживается. Используйте чистую систему.'
+  fi
+  if [[ -f /etc/openflux-panel.conf ]]; then
+    [[ $(head -n1 /etc/openflux-panel.conf) == "$root" && -f $unit ]] || fail 'Обнаружена нестандартная установка. Используйте tools/deploy.sh.'
     host=$(sed -n 's/^Environment=PANEL_HOST=//p' "$unit")
     port=$(sed -n 's/^Environment=PANEL_PORT=//p' "$unit")
     origin=$(sed -n 's/^Environment=PANEL_ORIGIN=//p' "$unit")

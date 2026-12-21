@@ -4,8 +4,8 @@ set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 [[ $# == 1 ]] || exit 2
 case "$1" in status|prepare|apply) ;; *) exit 2;; esac
-TAG=openflux-panel-v2-l3
-UNIT=openflux-panel-v2-l3
+TAG=openflux-panel-l3
+UNIT=openflux-panel-l3
 valid_ip() {
   local octet
   [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
@@ -23,8 +23,8 @@ address() {
 rule() { iptables -w 5 "$1" OUTPUT -s "$2/32" -p tcp --tcp-flags RST RST -m comment --comment "$TAG" -j DROP; }
 capable() {
   local ambient bounding
-  ambient=$(systemctl show openflux-node-v2@00000000000000000000000000000000.service -p AmbientCapabilities --value)
-  bounding=$(systemctl show openflux-node-v2@00000000000000000000000000000000.service -p CapabilityBoundingSet --value)
+  ambient=$(systemctl show openflux-node@00000000000000000000000000000000.service -p AmbientCapabilities --value)
+  bounding=$(systemctl show openflux-node@00000000000000000000000000000000.service -p CapabilityBoundingSet --value)
   [[ " $ambient " == *' cap_net_raw '* && " $bounding " == *' cap_net_raw '* ]]
 }
 if [[ "$1" == prepare ]]; then
@@ -35,8 +35,8 @@ if [[ "$1" == prepare ]]; then
   systemctl restart "$UNIT.service"
   systemctl start "$UNIT.timer"
 elif [[ "$1" == apply ]]; then
-  install -d -m 755 /run/openflux-panel-v2-l3
-  exec 9>/run/openflux-panel-v2-l3/lock
+  install -d -m 755 /run/openflux-panel-l3
+  exec 9>/run/openflux-panel-l3/lock
   flock -w 10 9
   CURRENT=$(address)
   rule -C "$CURRENT" 2>/dev/null || rule -I "$CURRENT"
@@ -48,9 +48,9 @@ elif [[ "$1" == apply ]]; then
     [[ "$OLD" != "$CURRENT" ]] || continue
     while rule -C "$OLD" 2>/dev/null; do rule -D "$OLD"; done
   done < <(iptables -w 5 -S OUTPUT | awk -v tag="$TAG" '$0 ~ tag {for(i=1;i<NF;i++)if($i=="-s")print $(i+1)}')
-  printf '%s\n' "$CURRENT" > /run/openflux-panel-v2-l3/.address-new
-  chmod 644 /run/openflux-panel-v2-l3/.address-new
-  mv -f /run/openflux-panel-v2-l3/.address-new /run/openflux-panel-v2-l3/address
+  printf '%s\n' "$CURRENT" > /run/openflux-panel-l3/.address-new
+  chmod 644 /run/openflux-panel-l3/.address-new
+  mv -f /run/openflux-panel-l3/.address-new /run/openflux-panel-l3/address
   exit 0
 fi
 AVAILABLE=false CAP=false RULE=false PERSIST=false TIMER=false

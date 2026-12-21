@@ -22,7 +22,7 @@ export class ExperimentalUpdates {
     private fetchRevision = upstreamRevision,
   ) {}
   start() {
-    if (!existsSync('/run/openflux-panel-v2/engine-builder.sock')) return;
+    if (!existsSync('/run/openflux-panel/engine-builder.sock')) return;
     const check = () => void this.check().catch(() => {});
     check();
     this.timer = setInterval(check, 6 * 3600000);

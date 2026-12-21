@@ -46,7 +46,7 @@ export class BuildSpaceError extends Error {}
 export async function buildLocal(
   commit: string,
   progress: (phase: string) => void,
-  path = '/run/openflux-panel-v2/engine-builder.sock',
+  path = '/run/openflux-panel/engine-builder.sock',
 ) {
   if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('Invalid revision');
   const socket = createConnection(path);

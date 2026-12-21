@@ -27,17 +27,17 @@ import urllib.request
 from urllib.parse import urlsplit
 import shlex
 
-CONFIG = Path('/etc/openflux-panel-v2.conf')
-SYSTEM_FILES = [str(CONFIG), '/usr/local/libexec/openflux-panel-v2-helper',
-    '/etc/systemd/system/openflux-panel-v2-helper.socket', '/etc/systemd/system/openflux-panel-v2-helper@.service',
-    '/usr/local/libexec/openflux-panel-v2-node', '/usr/local/sbin/openflux-panel-v2-ctl',
-    '/usr/local/sbin/openflux-panel-v2-l3', '/etc/systemd/system/openflux-panel-v2.service',
-    '/etc/systemd/system/openflux-node-v2@.service', '/etc/systemd/system/openflux-panel-v2-l3.service',
-    '/etc/systemd/system/openflux-panel-v2-l3.timer', '/usr/local/libexec/openflux-max-browser',
+CONFIG = Path('/etc/openflux-panel.conf')
+SYSTEM_FILES = [str(CONFIG), '/usr/local/libexec/openflux-panel-helper',
+    '/etc/systemd/system/openflux-panel-helper.socket', '/etc/systemd/system/openflux-panel-helper@.service',
+    '/usr/local/libexec/openflux-panel-node', '/usr/local/sbin/openflux-panel-ctl',
+    '/usr/local/sbin/openflux-panel-l3', '/etc/systemd/system/openflux-panel.service',
+    '/etc/systemd/system/openflux-node@.service', '/etc/systemd/system/openflux-panel-l3.service',
+    '/etc/systemd/system/openflux-panel-l3.timer', '/usr/local/libexec/openflux-max-browser',
     '/etc/systemd/system/openflux-max-browser.socket', '/etc/systemd/system/openflux-max-browser@.service',
     '/usr/local/libexec/openflux-engine-builder', '/etc/systemd/system/openflux-engine-builder.socket',
     '/etc/systemd/system/openflux-engine-builder@.service']
-PANEL = 'openflux-panel-v2.service'
+PANEL = 'openflux-panel.service'
 
 class RecoveryError(Exception): pass
 
@@ -226,7 +226,7 @@ def rollback_interrupted(backup):
     for relative,expected in data['system_files'].items():
         if digest(Path('/')/relative)!=expected: raise RecoveryError('System integration changed since the snapshot')
     states=data['states']
-    if PANEL not in states or any(not re.fullmatch(r'openflux-(?:panel-v2|node-v2@[a-f0-9]{32})\.service',u) for u in states):
+    if PANEL not in states or any(not re.fullmatch(r'openflux-(?:panel|node@[a-f0-9]{32})\.service',u) for u in states):
         raise RecoveryError('Invalid service journal')
     if any(s['enabled'] not in ['enabled','disabled'] or s['active'] not in ['active','inactive','failed'] for s in states.values()):
         raise RecoveryError('Invalid saved service state')
@@ -271,7 +271,7 @@ def drill(backup):
         remember(PANEL);command(['systemctl','disable',PANEL]);stop(PANEL)
         ids=database_check(root)
         for id in ids:
-            unit='openflux-node-v2@'+id+'.service';remember(unit)
+            unit='openflux-node@'+id+'.service';remember(unit)
             command(['systemctl','disable',unit]);stop(unit)
         if (root/'.panel-lock').exists() or (root/'.panel-gate').exists(): raise RecoveryError('Panel lock remains')
         # Keep root integration files as well as all data, accounts and binaries.
@@ -344,8 +344,8 @@ def main():
             extract_verified(backup,Path(temporary),data,manifest)
         print('BACKUP_FILES_AND_SQLITE_VERIFIED');return
     # Cooperate with both the installer and legacy migration tool.
-    Path('/run/openflux-panel-v2-installer').mkdir(mode=0o700,exist_ok=True)
-    with open('/run/openflux-panel-v2-installer/lock','a') as installer_lock, open('/run/openflux-panel-migration.lock','a') as migration_lock:
+    Path('/run/openflux-panel-installer').mkdir(mode=0o700,exist_ok=True)
+    with open('/run/openflux-panel-installer/lock','a') as installer_lock, open('/run/openflux-panel-migration.lock','a') as migration_lock:
         fcntl.flock(installer_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         fcntl.flock(migration_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         if args.command=='rollback': rollback_interrupted(backup)

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-CONFIG=/etc/openflux-panel-v2.conf
+CONFIG=/etc/openflux-panel.conf
 [[ -f "$CONFIG" && ! -L "$CONFIG" && $(stat -c %u "$CONFIG") == 0 ]] || exit 2
 mapfile -t settings < "$CONFIG"
 ROOT=${settings[0]:-}
@@ -19,7 +19,7 @@ ENGINE=$(realpath -e "$DIR/engine")
 case "$ENGINE" in "$ROOT"/runtime/engines/*/openflux) ;; *) exit 2 ;; esac
 [[ -f "$ENGINE" && -x "$ENGINE" ]] || exit 2
 if grep -Eq '^Mode[[:space:]]*=[[:space:]]*l3[[:space:]]*$' "$REV/node.conf"; then
-    READY=/run/openflux-panel-v2-l3/address
+    READY=/run/openflux-panel-l3/address
     [[ -f "$READY" && ! -L "$READY" && $(stat -c %u "$READY") == 0 ]] || exit 2
     CURRENT=$(ip -4 route get 8.8.8.8 | awk '{for(i=1;i<NF;i++)if($i=="src"){print $(i+1);exit}}')
     [[ -n "$CURRENT" && $(cat "$READY") == "$CURRENT" ]] || exit 2

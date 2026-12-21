@@ -38,23 +38,23 @@ S() { printf '%s\n' "$PASSWORD" | sudo -S -p '' "$@"; }
 DIR=$1; shift
 cd ~/"$DIR"
 ./installer/install-release.sh --check
-if S test -f /etc/openflux-panel-v2.conf; then
-  ROOT=$(S head -n 1 /etc/openflux-panel-v2.conf)
+if S test -f /etc/openflux-panel.conf; then
+  ROOT=$(S head -n 1 /etc/openflux-panel.conf)
   BACKUP=/root/openflux-data-$(date +%Y%m%d-%H%M%S).tgz
   # A consistent SQLite snapshot needs the panel stopped; start it again at once so that an
   # installer failure before its own switch-over does not leave the panel down.
-  S systemctl stop openflux-panel-v2
-  trap 'S systemctl start openflux-panel-v2' EXIT
+  S systemctl stop openflux-panel
+  trap 'S systemctl start openflux-panel' EXIT
   S tar -C "$ROOT" -czf "$BACKUP" data
   S chmod 600 "$BACKUP"
-  S systemctl start openflux-panel-v2
+  S systemctl start openflux-panel
   trap - EXIT
   echo "Backup: $BACKUP"
 fi
 S ./installer/install-release.sh "$@"
 S sh -c 'ls -1t /root/openflux-data-*.tgz 2>/dev/null | tail -n +4 | xargs -r rm -f --'
 for old in ~/openflux-deploy-*; do [[ $old == ~/"$DIR" ]] || rm -rf -- "$old"; done
-echo "Active nodes: $(systemctl list-units 'openflux-node-v2@*' --state=active --no-legend | wc -l)"
+echo "Active nodes: $(systemctl list-units 'openflux-node@*' --state=active --no-legend | wc -l)"
 SCRIPT
 )
 printf '%s\n' "$PASSWORD" | ssh -o BatchMode=yes "$HOST" "bash -c $(printf '%q' "$REMOTE") deploy $(printf '%q ' "$DIR" "$@")"

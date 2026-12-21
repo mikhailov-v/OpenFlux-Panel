@@ -23,7 +23,7 @@ while [[ $# -gt 0 ]]; do
     --port) PORT=${2:?}; shift 2;;
     --listen) LISTEN=${2:?}; shift 2;;
     --origin) ORIGIN=${2:?}; shift 2;;
-    *) echo 'Usage: sudo installer/install-v2.sh --bundle FILE --sha256 HASH [--root /var/lib/openflux-panel] [--port 18084] [--listen IPv4 --origin http://HOST:PORT]' >&2; exit 2;;
+    *) echo 'Usage: sudo installer/install.sh --bundle FILE --sha256 HASH [--root /var/lib/openflux-panel] [--port 18084] [--listen IPv4 --origin http://HOST:PORT]' >&2; exit 2;;
   esac
 done
 [[ $EUID == 0 ]] || { echo 'Run installer with sudo' >&2; exit 2; }
@@ -49,8 +49,8 @@ case $(uname -m) in
   x86_64) ARCH=x64; NODE_SHA=$NODE_SHA256_X64;;
   *) echo 'Supported architectures: arm64/amd64' >&2; exit 2;;
 esac
-install -d -o root -g root -m 700 /run/openflux-panel-v2-installer
-exec 9>/run/openflux-panel-v2-installer/lock
+install -d -o root -g root -m 700 /run/openflux-panel-installer
+exec 9>/run/openflux-panel-installer/lock
 flock -n 9 || { echo 'Another panel installation is running' >&2; exit 2; }
 TEMP=$(mktemp -d /tmp/openflux-panel-install.XXXXXX)
 OWN_STAGE=
@@ -70,10 +70,18 @@ while IFS= read -r name; do
   case "$name" in dist|dist/*|package.json|package-lock.json|BUILD.json) ;; *) exit 2;; esac
 done < "$TEMP/entries"
 [[ $(awk 'substr($0,1,1)!="-" && substr($0,1,1)!="d" {n++} END{print n+0}' "$TEMP/types") == 0 ]] || exit 2
-[[ ! -L /etc/openflux-panel-v2.conf ]] || exit 2
-if [[ -f /etc/openflux-panel-v2.conf ]]; then
-  mapfile -t previous_config < /etc/openflux-panel-v2.conf
+[[ ! -L /etc/openflux-panel.conf ]] || exit 2
+if [[ -f /etc/openflux-panel.conf ]]; then
+  mapfile -t previous_config < /etc/openflux-panel.conf
   [[ ${previous_config[0]:-} == "$ROOT" && ${previous_config[1]:-} == "$USER_NAME" ]] || { echo "An installation at ${previous_config[0]:-?} (user ${previous_config[1]:-?}) already exists" >&2; exit 2; }
+fi
+if [[ -e /etc/openflux-panel-v2.conf || -e /etc/systemd/system/openflux-panel-v2.service ]]; then
+  echo 'Обнаружена панель со старыми именами служб. Обновление не поддерживается. Используйте чистую систему.' >&2
+  exit 2
+fi
+if [[ ! -f /etc/openflux-panel.conf ]] && systemctl cat openflux-panel.service >/dev/null 2>&1; then
+  echo 'Служба openflux-panel.service уже существует без конфигурации панели. Установка остановлена.' >&2
+  exit 2
 fi
 if ! getent passwd "$USER_NAME" >/dev/null; then
   useradd --system --user-group --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin \
@@ -129,16 +137,15 @@ if [[ ! -d "$RELEASE" ]]; then
   runuser -u "$USER_NAME" -- mv "$STAGE" "$RELEASE"
   OWN_STAGE=
 fi
-# Root-owned launcher, config and helpers. The sudoers file of older installers is listed so
-# that a failed installation restores it; a successful one removes it.
-HELPER_SOCKET=openflux-panel-v2-helper.socket
+# Root-owned launcher, config and helpers.
+HELPER_SOCKET=openflux-panel-helper.socket
 BROWSER_SOCKET=openflux-max-browser.socket
 BUILDER_SOCKET=openflux-engine-builder.socket
-FILES=(/etc/openflux-panel-v2.conf /usr/local/libexec/openflux-panel-v2-node /usr/local/sbin/openflux-panel-v2-ctl /etc/sudoers.d/openflux-panel-v2 /etc/systemd/system/openflux-panel-v2.service /etc/systemd/system/openflux-node-v2@.service /usr/local/sbin/openflux-panel-v2-l3 /etc/systemd/system/openflux-panel-v2-l3.service /etc/systemd/system/openflux-panel-v2-l3.timer /usr/local/libexec/openflux-panel-v2-helper "/etc/systemd/system/$HELPER_SOCKET" /etc/systemd/system/openflux-panel-v2-helper@.service /usr/local/libexec/openflux-max-browser "/etc/systemd/system/$BROWSER_SOCKET" /etc/systemd/system/openflux-max-browser@.service /usr/local/libexec/openflux-engine-builder "/etc/systemd/system/$BUILDER_SOCKET" /etc/systemd/system/openflux-engine-builder@.service)
+FILES=(/etc/openflux-panel.conf /usr/local/libexec/openflux-panel-node /usr/local/sbin/openflux-panel-ctl /etc/systemd/system/openflux-panel.service /etc/systemd/system/openflux-node@.service /usr/local/sbin/openflux-panel-l3 /etc/systemd/system/openflux-panel-l3.service /etc/systemd/system/openflux-panel-l3.timer /usr/local/libexec/openflux-panel-helper "/etc/systemd/system/$HELPER_SOCKET" /etc/systemd/system/openflux-panel-helper@.service /usr/local/libexec/openflux-max-browser "/etc/systemd/system/$BROWSER_SOCKET" /etc/systemd/system/openflux-max-browser@.service /usr/local/libexec/openflux-engine-builder "/etc/systemd/system/$BUILDER_SOCKET" /etc/systemd/system/openflux-engine-builder@.service)
 for i in "${!FILES[@]}"; do [[ ! -e ${FILES[$i]} ]] || cp -a "${FILES[$i]}" "$TEMP/old-$i"; done
 OLD_LINK=$(readlink "$ROOT/app/current" || true)
-OLD_ACTIVE=$(systemctl is-active openflux-panel-v2.service || true)
-OLD_ENABLED=$(systemctl is-enabled openflux-panel-v2.service 2>/dev/null || true)
+OLD_ACTIVE=$(systemctl is-active openflux-panel.service || true)
+OLD_ENABLED=$(systemctl is-enabled openflux-panel.service 2>/dev/null || true)
 OLD_SOCKET=$(systemctl is-enabled "$HELPER_SOCKET" 2>/dev/null || true)
 OLD_BROWSER_SOCKET=$(systemctl is-enabled "$BROWSER_SOCKET" 2>/dev/null || true)
 OLD_BUILDER_SOCKET=$(systemctl is-enabled "$BUILDER_SOCKET" 2>/dev/null || true)
@@ -147,7 +154,7 @@ DATABASE_READY=false
 DATABASE_PRESENT=false
 rollback() {
   if [[ "$COMMITTED" != true ]]; then
-    systemctl disable --now openflux-panel-v2.service >/dev/null 2>&1 || true
+    systemctl disable --now openflux-panel.service >/dev/null 2>&1 || true
     systemctl disable --now "$HELPER_SOCKET" >/dev/null 2>&1 || true
     systemctl disable --now "$BROWSER_SOCKET" >/dev/null 2>&1 || true
     systemctl disable --now "$BUILDER_SOCKET" >/dev/null 2>&1 || true
@@ -166,8 +173,8 @@ rollback() {
     [[ "$OLD_SOCKET" != enabled ]] || systemctl enable --now "$HELPER_SOCKET" >/dev/null 2>&1
     [[ "$OLD_BROWSER_SOCKET" != enabled ]] || systemctl enable --now "$BROWSER_SOCKET" >/dev/null 2>&1
     [[ "$OLD_BUILDER_SOCKET" != enabled ]] || systemctl enable --now "$BUILDER_SOCKET" >/dev/null 2>&1
-    [[ "$OLD_ENABLED" != enabled ]] || systemctl enable openflux-panel-v2.service >/dev/null 2>&1
-    [[ "$OLD_ACTIVE" != active ]] || systemctl start openflux-panel-v2.service
+    [[ "$OLD_ENABLED" != enabled ]] || systemctl enable openflux-panel.service >/dev/null 2>&1
+    [[ "$OLD_ACTIVE" != active ]] || systemctl start openflux-panel.service
   fi
   cleanup
 }
@@ -175,7 +182,7 @@ trap rollback EXIT
 # Stop before taking a consistent SQLite snapshot: rolling back files alone cannot
 # start an older application after the new one has migrated the database schema.
 [[ ! -L "$ROOT/data" && ! -L "$ROOT/data/panel.sqlite3" ]] || exit 2
-if [[ -f /etc/systemd/system/openflux-panel-v2.service ]]; then systemctl stop openflux-panel-v2.service; fi
+if [[ -f /etc/systemd/system/openflux-panel.service ]]; then systemctl stop openflux-panel.service; fi
 if [[ -f "$ROOT/data/panel.sqlite3" ]]; then
   install -d -o "$USER_NAME" -g "$GROUP_NAME" -m 700 "$TEMP/database"
   runuser -u "$USER_NAME" -- "$NODE" --input-type=module -e '
@@ -189,20 +196,19 @@ if [[ -f "$ROOT/data/panel.sqlite3" ]]; then
 fi
 DATABASE_READY=true
 printf '%s\n%s\n' "$ROOT" "$USER_NAME" > "$TEMP/config"
-install -o root -g root -m 644 "$TEMP/config" /etc/openflux-panel-v2.conf
+install -o root -g root -m 644 "$TEMP/config" /etc/openflux-panel.conf
 install -d -m 755 /usr/local/libexec
-install -o root -g root -m 755 "$HERE/node-launcher" /usr/local/libexec/openflux-panel-v2-node
-install -o root -g root -m 755 "$HERE/panel-ctl" /usr/local/sbin/openflux-panel-v2-ctl
-install -o root -g root -m 755 "$HERE/l3-ctl" /usr/local/sbin/openflux-panel-v2-l3
-install -o root -g root -m 755 "$HERE/root-helper" /usr/local/libexec/openflux-panel-v2-helper
+install -o root -g root -m 755 "$HERE/node-launcher" /usr/local/libexec/openflux-panel-node
+install -o root -g root -m 755 "$HERE/panel-ctl" /usr/local/sbin/openflux-panel-ctl
+install -o root -g root -m 755 "$HERE/l3-ctl" /usr/local/sbin/openflux-panel-l3
+install -o root -g root -m 755 "$HERE/root-helper" /usr/local/libexec/openflux-panel-helper
 install -o root -g root -m 755 "$HERE/max-browser" /usr/local/libexec/openflux-max-browser
 install -o root -g root -m 755 "$HERE/engine-builder" /usr/local/libexec/openflux-engine-builder
-rm -f /etc/sudoers.d/openflux-panel-v2
 cat > "$TEMP/helper.socket" <<UNIT
 [Unit]
 Description=OpenFlux panel root helper
 [Socket]
-ListenStream=/run/openflux-panel-v2/helper.sock
+ListenStream=/run/openflux-panel/helper.sock
 SocketUser=root
 SocketGroup=$GROUP_NAME
 SocketMode=0660
@@ -217,7 +223,7 @@ cat > "$TEMP/helper.service" <<'UNIT'
 Description=OpenFlux panel root helper request
 CollectMode=inactive-or-failed
 [Service]
-ExecStart=/usr/local/libexec/openflux-panel-v2-helper
+ExecStart=/usr/local/libexec/openflux-panel-helper
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -230,7 +236,7 @@ cat > "$TEMP/browser.socket" <<UNIT
 [Unit]
 Description=OpenFlux MAX sign-in browser
 [Socket]
-ListenStream=/run/openflux-panel-v2/max-browser.sock
+ListenStream=/run/openflux-panel/max-browser.sock
 SocketUser=root
 SocketGroup=$GROUP_NAME
 SocketMode=0660
@@ -279,7 +285,7 @@ cat > "$TEMP/builder.socket" <<UNIT
 [Unit]
 Description=OpenFlux local compiler
 [Socket]
-ListenStream=/run/openflux-panel-v2/engine-builder.sock
+ListenStream=/run/openflux-panel/engine-builder.sock
 SocketUser=root
 SocketGroup=$GROUP_NAME
 SocketMode=0660
@@ -362,12 +368,12 @@ UNIT
 cat > "$TEMP/node.service" <<UNIT
 [Unit]
 Description=OpenFlux managed node %i
-After=network-online.target openflux-panel-v2-l3.service
+After=network-online.target openflux-panel-l3.service
 Wants=network-online.target
 [Service]
 User=$USER_NAME
 Group=$GROUP_NAME
-ExecStart=/usr/local/libexec/openflux-panel-v2-node %i
+ExecStart=/usr/local/libexec/openflux-panel-node %i
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
@@ -382,7 +388,7 @@ ProtectHome=yes
 TemporaryFileSystem=$ROOT
 BindPaths=$ROOT/data/nodes/%i
 BindReadOnlyPaths=$ROOT/runtime/engines -$ROOT/data/accounts
-RuntimeDirectory=openflux-node-v2/%i
+RuntimeDirectory=openflux-node/%i
 RuntimeDirectoryMode=0700
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
@@ -409,10 +415,10 @@ cat > "$TEMP/l3.service" <<'UNIT'
 Description=OpenFlux panel IPv4 L3 RST preparation
 After=network-online.target
 Wants=network-online.target
-Before=openflux-node-v2@.service
+Before=openflux-node@.service
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/openflux-panel-v2-l3 apply
+ExecStart=/usr/local/sbin/openflux-panel-l3 apply
 [Install]
 WantedBy=multi-user.target
 UNIT
@@ -422,23 +428,23 @@ Description=Recheck OpenFlux L3 after route/firewall changes
 [Timer]
 OnBootSec=30
 OnUnitInactiveSec=30
-Unit=openflux-panel-v2-l3.service
+Unit=openflux-panel-l3.service
 [Install]
 WantedBy=timers.target
 UNIT
-install -o root -g root -m 644 "$TEMP/l3.service" /etc/systemd/system/openflux-panel-v2-l3.service
-install -o root -g root -m 644 "$TEMP/l3.timer" /etc/systemd/system/openflux-panel-v2-l3.timer
-install -o root -g root -m 644 "$TEMP/panel.service" /etc/systemd/system/openflux-panel-v2.service
-install -o root -g root -m 644 "$TEMP/node.service" /etc/systemd/system/openflux-node-v2@.service
+install -o root -g root -m 644 "$TEMP/l3.service" /etc/systemd/system/openflux-panel-l3.service
+install -o root -g root -m 644 "$TEMP/l3.timer" /etc/systemd/system/openflux-panel-l3.timer
+install -o root -g root -m 644 "$TEMP/panel.service" /etc/systemd/system/openflux-panel.service
+install -o root -g root -m 644 "$TEMP/node.service" /etc/systemd/system/openflux-node@.service
 install -o root -g root -m 644 "$TEMP/helper.socket" "/etc/systemd/system/$HELPER_SOCKET"
-install -o root -g root -m 644 "$TEMP/helper.service" /etc/systemd/system/openflux-panel-v2-helper@.service
+install -o root -g root -m 644 "$TEMP/helper.service" /etc/systemd/system/openflux-panel-helper@.service
 install -o root -g root -m 644 "$TEMP/browser.socket" "/etc/systemd/system/$BROWSER_SOCKET"
 install -o root -g root -m 644 "$TEMP/builder.socket" "/etc/systemd/system/$BUILDER_SOCKET"
 install -o root -g root -m 644 "$TEMP/browser.service" /etc/systemd/system/openflux-max-browser@.service
 install -o root -g root -m 644 "$TEMP/builder.service" /etc/systemd/system/openflux-engine-builder@.service
 runuser -u "$USER_NAME" -- ln -sfn "$RELEASE" "$ROOT/app/.current-new"
 runuser -u "$USER_NAME" -- mv -Tf "$ROOT/app/.current-new" "$ROOT/app/current"
-systemd-analyze verify /etc/systemd/system/openflux-panel-v2.service /etc/systemd/system/openflux-node-v2@.service "/etc/systemd/system/$HELPER_SOCKET" "/etc/systemd/system/$BROWSER_SOCKET" "/etc/systemd/system/$BUILDER_SOCKET" /etc/systemd/system/openflux-engine-builder@.service
+systemd-analyze verify /etc/systemd/system/openflux-panel.service /etc/systemd/system/openflux-node@.service "/etc/systemd/system/$HELPER_SOCKET" "/etc/systemd/system/$BROWSER_SOCKET" "/etc/systemd/system/$BUILDER_SOCKET" /etc/systemd/system/openflux-engine-builder@.service
 systemctl daemon-reload
 systemctl enable "$HELPER_SOCKET"
 systemctl restart "$HELPER_SOCKET"
@@ -446,17 +452,17 @@ systemctl enable "$BROWSER_SOCKET"
 systemctl enable "$BUILDER_SOCKET"
 systemctl restart "$BROWSER_SOCKET"
 systemctl restart "$BUILDER_SOCKET"
-systemctl enable --now openflux-panel-v2.service
-systemctl restart openflux-panel-v2.service
+systemctl enable --now openflux-panel.service
+systemctl restart openflux-panel.service
 HEALTH_HOST=${ORIGIN#*://}
 [[ -n "$HEALTH_HOST" ]] || HEALTH_HOST=127.0.0.1:$PORT
 OK=false
 for _ in {1..30}; do
-  PID=$(systemctl show openflux-panel-v2.service -p MainPID --value)
+  PID=$(systemctl show openflux-panel.service -p MainPID --value)
   if [[ "$PID" =~ ^[1-9][0-9]*$ ]] && curl -fs --max-time 2 -H "Host: ${HEALTH_HOST}" "http://${LISTEN/0.0.0.0/127.0.0.1}:$PORT/api/health" | grep -Eq "\"pid\":$PID[},]"; then OK=true; break; fi
   sleep 1
 done
-[[ "$OK" == true && $(systemctl is-active openflux-panel-v2.service) == active ]] || { echo 'Health check failed; restoring previous service' >&2; exit 1; }
+[[ "$OK" == true && $(systemctl is-active openflux-panel.service) == active ]] || { echo 'Health check failed; restoring previous service' >&2; exit 1; }
 COMMITTED=true
 CREATED_ROOT=false
 # Keep the new release, the one it replaced (for a quick rollback) and the newest other one;

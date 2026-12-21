@@ -117,7 +117,7 @@ test('independent same-transport nodes, unique secrets and IPC, delete/restore a
   assert.notEqual(readFileSync(file(one.id, 'channel.key'), 'utf8'), readFileSync(file(two.id, 'channel.key'), 'utf8'));
   assert.match(
     readFileSync(file(one.id, 'node.conf'), 'utf8'),
-    new RegExp('/run/openflux-node-v2/' + one.id + '/ipc.sock'),
+    new RegExp('/run/openflux-node/' + one.id + '/ipc.sock'),
   );
   assert.equal(statSync(file(one.id, 'channel.key')).mode & 0o777, 0o600);
   const key = readFileSync(file(one.id, 'channel.key'));

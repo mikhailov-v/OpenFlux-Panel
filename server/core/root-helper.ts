@@ -8,7 +8,7 @@ import { connect } from 'node:net';
  */
 export type HelperCommand = ['node', 'start' | 'stop' | 'restart' | 'logs', string] | ['l3', 'status' | 'prepare'];
 
-export const HELPER_SOCKET = '/run/openflux-panel-v2/helper.sock';
+export const HELPER_SOCKET = '/run/openflux-panel/helper.sock';
 
 /** The helper refused the command or the command failed; `status` is its exit status. */
 export class HelperError extends Error {

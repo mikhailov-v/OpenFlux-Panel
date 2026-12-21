@@ -105,7 +105,7 @@ export class MaxWebLogin {
   private session: Session | null = null;
 
   constructor(
-    private socket = '/run/openflux-panel-v2/max-browser.sock',
+    private socket = '/run/openflux-panel/max-browser.sock',
     /** What the browser service runs; the installer leaves them to the owner (docs/accounts.md). */
     private required = () => ['/usr/bin/Xvfb', '/usr/bin/chromium'],
     /** How long to wait for a previous browser to quit, in reconnections `pause` ms apart. */

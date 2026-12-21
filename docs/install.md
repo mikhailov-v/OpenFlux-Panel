@@ -1,5 +1,7 @@
 # Установка и обновление
 
+> Для перехода с версии 0.1.0 нужна чистая система. Установщик не переносит данные и не заменяет службы прежней версии.
+
 На сервере нужны Debian, Ubuntu или Armbian с systemd, архитектура amd64 или arm64, Bash, wget, доступ в интернет и права root либо sudo. Оставьте не менее 512 МиБ свободного места и дополнительное место для движков и резервных копий.
 
 ## Установка
@@ -27,7 +29,7 @@ bash <(wget -O- https://raw.githubusercontent.com/mikhailov-v/OpenFlux-Panel/mai
 
 ```bash
 ROOT=/var/lib/openflux-panel
-NODE=$(systemctl show -p ExecStart --value openflux-panel-v2 | sed -n 's/.*path=\([^ ;]*\/bin\/node\) .*/\1/p')
+NODE=$(systemctl show -p ExecStart --value openflux-panel | sed -n 's/.*path=\([^ ;]*\/bin\/node\) .*/\1/p')
 read -rs -p 'Новый пароль панели: ' PANEL_PASSWORD
 echo
 printf '%s\n' "$PANEL_PASSWORD" | runuser -u openflux -- "$NODE" "$ROOT/app/current/dist/server/password-cli.js" "$ROOT"
@@ -44,7 +46,7 @@ unset PANEL_PASSWORD
 
 ## Если изменился IP-адрес устройства
 
-Для установки с доступом по локальной сети откройте `sudo nano /etc/systemd/system/openflux-panel-v2.service`. В строках `Environment=PANEL_HOST=` и `Environment=PANEL_ORIGIN=` замените старый IP новым. Порт оставьте прежним. Пример для адреса 192.168.0.10
+Для установки с доступом по локальной сети откройте `sudo nano /etc/systemd/system/openflux-panel.service`. В строках `Environment=PANEL_HOST=` и `Environment=PANEL_ORIGIN=` замените старый IP новым. Порт оставьте прежним. Пример для адреса 192.168.0.10
 
 ```ini
 Environment=PANEL_HOST=192.168.0.10
@@ -55,10 +57,10 @@ Environment=PANEL_ORIGIN=http://192.168.0.10:8080
 
 ```sh
 sudo systemctl daemon-reload
-sudo systemctl restart openflux-panel-v2
-systemctl status openflux-panel-v2
+sudo systemctl restart openflux-panel
+systemctl status openflux-panel
 ```
 
 ## Диагностика
 
-Состояние службы показывает `systemctl status openflux-panel-v2`, последние сообщения — `sudo journalctl -u openflux-panel-v2 -n 50`. Перед отправкой журнала удалите личные данные, адреса и ключи.
+Состояние службы показывает `systemctl status openflux-panel`, последние сообщения — `sudo journalctl -u openflux-panel -n 50`. Перед отправкой журнала удалите личные данные, адреса и ключи.

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The browser for signing in to MAX: one per connection to /run/openflux-panel-v2/max-browser.sock
+# The browser for signing in to MAX: one per connection to /run/openflux-panel/max-browser.sock
 # (openflux-max-browser@.service). It runs as a temporary user that cannot read the panel's files,
 # in its own /tmp, with Chromium's sandbox on. The connection is this script's stdin and stdout;
 # Chromium is controlled over it (CDP, --remote-debugging-pipe), so no debugging port is opened,

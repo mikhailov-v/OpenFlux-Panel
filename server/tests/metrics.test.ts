@@ -56,10 +56,10 @@ test('resource rows exclude stopped nodes, preserve idle nodes and reset CPU bas
     disk: async () => ({ total: 1000, available: 500, used: 500 }),
     services: async () =>
       [
-        sample('openflux-panel-v2.service', 'active', 1024, now),
-        sample('openflux-node-v2@' + idle + '.service', 'active', 0, 0),
-        sample('openflux-node-v2@' + stopped + '.service', state, 128, now),
-        sample('openflux-node-v2@' + failed + '.service', 'failed', 0, 1000000),
+        sample('openflux-panel.service', 'active', 1024, now),
+        sample('openflux-node@' + idle + '.service', 'active', 0, 0),
+        sample('openflux-node@' + stopped + '.service', state, 128, now),
+        sample('openflux-node@' + failed + '.service', 'failed', 0, 1000000),
       ].join('\n\n'),
   });
   try {
@@ -122,7 +122,7 @@ test('shared background cache, sensor absent, errors and parallel readers', asyn
       commands++;
       assert.equal(units.length, 2);
       return (
-        'Id=openflux-panel-v2.service\nMemoryAccounting=yes\nMemoryCurrent=1024\nCPUAccounting=yes\nCPUUsageNSec=' +
+        'Id=openflux-panel.service\nMemoryAccounting=yes\nMemoryCurrent=1024\nCPUAccounting=yes\nCPUUsageNSec=' +
         now * 1000
       );
     },

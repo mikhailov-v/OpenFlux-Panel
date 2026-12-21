@@ -12,7 +12,7 @@ const files = [
   'release/openflux-panel.tar.gz',
   'release/BUILD.json',
   'installer/install-release.sh',
-  'installer/install-v2.sh',
+  'installer/install.sh',
   'installer/node-launcher',
   'installer/panel-ctl',
   'installer/l3-ctl',

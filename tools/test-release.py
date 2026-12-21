@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 FILES = ['release/openflux-panel.tar.gz', 'release/BUILD.json', 'installer/install-release.sh',
-         'installer/install-v2.sh', 'installer/node-launcher', 'installer/panel-ctl', 'installer/l3-ctl',
+         'installer/install.sh', 'installer/node-launcher', 'installer/panel-ctl', 'installer/l3-ctl',
          'installer/root-helper', 'installer/max-browser', 'installer/engine-builder']
 
 class ReleaseTests(unittest.TestCase):

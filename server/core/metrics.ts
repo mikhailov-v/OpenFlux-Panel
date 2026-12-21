@@ -175,10 +175,7 @@ export class Metrics {
     if (catalog.length > 1000) errors.push('services_limit');
     const nodes = catalog.slice(0, 1000),
       ids = nodes.map((node) => node.id);
-    const units = [
-      'openflux-panel-v2.service',
-      ...ids.slice(0, 1000).map((id) => 'openflux-node-v2@' + id + '.service'),
-    ];
+    const units = ['openflux-panel.service', ...ids.slice(0, 1000).map((id) => 'openflux-node@' + id + '.service')];
     const [cpu, mem, up, load, disk, os, temperature, services] = await Promise.all([
       safe('cpu', async () => cpuSample(await this.sources.read('/proc/stat'))),
       safe('memory', async () => memorySample(await this.sources.read('/proc/meminfo'))),

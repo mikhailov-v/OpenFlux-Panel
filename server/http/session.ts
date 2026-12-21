@@ -1,6 +1,6 @@
 import { ApiError } from '../core/errors.js';
 
-export const SESSION_COOKIE = 'ofp_v2_session';
+export const SESSION_COOKIE = 'ofp_session';
 
 /** The session token from a Cookie header; undefined unless exactly one well-formed value is present. */
 export function sessionCookie(cookie = ''): string | undefined {
