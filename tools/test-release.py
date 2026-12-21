@@ -40,6 +40,35 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         self.assertNotEqual(result.returncode, 99, 'Must never invoke installer during --check')
 
+    def test_browser_dependencies(self):
+        source = Path('installer/install.sh').read_text()
+        start = source.index('install_dependencies() {')
+        block = source[start:source.index('\nNODE_NAME=', start)]
+        mocks = """
+set -euo pipefail
+dpkg-query() {
+    case " $MISSING " in
+        *" $3 "*) return 1 ;;
+        *) echo "install ok installed" ;;
+    esac
+}
+apt-cache() { echo "  Candidate: $CANDIDATE"; }
+apt-get() { echo "$DEBIAN_FRONTEND $*"; }
+"""
+        update = 'noninteractive update -qq'
+        install = 'noninteractive install -y --no-install-recommends '
+        for missing, candidate, expected in [
+            ('chromium xvfb fonts-liberation', '156.0', [update, install + 'chromium xvfb fonts-liberation']),
+            ('curl xvfb', '156.0', [update, install + 'curl xvfb']),
+            ('', '156.0', []),
+            ('curl chromium xvfb', '(none)', [update, install + 'curl']),
+        ]:
+            with self.subTest(missing=missing, candidate=candidate):
+                result = subprocess.run(['bash', '-c', mocks + block], text=True, capture_output=True,
+                                        env={'MISSING': missing, 'CANDIDATE': candidate}, check=True)
+                self.assertEqual(result.stdout.splitlines(), expected)
+                self.assertEqual('MAX' in result.stderr, candidate == '(none)')
+
     def test_intact_without_node_or_root(self):
         self.check(True)
 

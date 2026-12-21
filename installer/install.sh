@@ -97,9 +97,32 @@ else
 fi
 AVAILABLE=$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')
 [[ "$AVAILABLE" -ge 524288 ]] || { echo 'At least 512 MiB free space is required' >&2; exit 2; }
-missing=()
-for package in curl ca-certificates xz-utils iptables iproute2; do dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed' || missing+=("$package"); done
-if [[ ${#missing[@]} -gt 0 ]]; then apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"; fi
+install_dependencies() {
+  local package
+  local -a missing=() browser=()
+  for package in curl ca-certificates xz-utils iptables iproute2; do
+    dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed' || missing+=("$package")
+  done
+  for package in chromium xvfb fonts-liberation; do
+    dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed' || browser+=("$package")
+  done
+  if (( ${#missing[@]} + ${#browser[@]} )); then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    # Some Ubuntu repositories only offer a Snap launcher, which cannot run in this service.
+    if (( ${#browser[@]} )); then
+      if LC_ALL=C apt-cache policy chromium | grep -E '^  Candidate: [0-9]' >/dev/null; then
+        missing+=("${browser[@]}")
+      else
+        echo 'В репозиториях нет пакета chromium. Вход в MAX через браузер будет недоступен.' >&2
+      fi
+    fi
+    if (( ${#missing[@]} )); then
+      apt-get install -y --no-install-recommends "${missing[@]}"
+    fi
+  fi
+}
+install_dependencies
 NODE_NAME=node-v$NODE_VERSION-linux-$ARCH
 runuser -u "$USER_NAME" -- mkdir -p "$ROOT/runtime" "$ROOT/app/releases"
 runuser -u "$USER_NAME" -- chmod 700 "$ROOT/runtime" "$ROOT/app" "$ROOT/app/releases"
