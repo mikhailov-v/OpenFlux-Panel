@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm run guide:check
+      - run: npm test
+      - run: python3 tools/test-release.py
+      - run: python3 tools/test-recovery-drill.py
+      - run: npm run release:prepare
+      - run: npm run test:ui
+      - run: tools/release-assets.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: panel-release
+          path: |
+            artifacts/install.sh
+            artifacts/install.sh.sha256
+            artifacts/latest.json
+            artifacts/notes.md
+          if-no-files-found: error
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: panel-release
+      - run: gh release create "$GITHUB_REF_NAME" install.sh install.sh.sha256 latest.json --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,21 @@
+#!/bin/bash
+# Root side of the panel's helper socket (openflux-panel-helper.socket). systemd starts one
+# instance per connection; only the panel's group can connect. The request is one line naming a
+# fixed command, never a unit name, path or command string. The answer is "ok" and the output,
+# or "fail STATUS".
+set -uo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+IFS=' ' read -r -t 10 -n 128 -a words || true
+command=()
+case "${#words[@]} ${words[0]:-} ${words[1]:-}" in
+  '3 node start' | '3 node stop' | '3 node restart' | '3 node logs')
+    command=(/usr/local/sbin/openflux-panel-ctl "${words[1]}" "${words[2]}") ;;
+  '2 l3 status' | '2 l3 prepare')
+    command=(/usr/local/sbin/openflux-panel-l3 "${words[1]}") ;;
+esac
+[[ ${#command[@]} -gt 0 ]] || { echo 'fail 2'; exit 0; }
+if output=$(SYSTEMD_PAGER=cat "${command[@]}" 2>/dev/null); then
+  printf 'ok\n%s\n' "$output"
+else
+  printf 'fail %d\n' "$?"
+fi
