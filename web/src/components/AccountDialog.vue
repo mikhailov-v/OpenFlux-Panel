@@ -6,7 +6,7 @@ import { errorText, isQuiet } from '../api';
 import MaxWebBrowser from './MaxWebBrowser.vue';
 
 const props = defineProps<{
-  kind: 'create' | 'rename' | 'max' | 'mailru' | 'cups' | 'delete';
+  kind: 'create' | 'rename' | 'max' | 'mailru' | 'cups' | 'logout' | 'delete';
   account?: AccountSummary;
   initialProvider?: AccountProvider;
 }>();
@@ -64,6 +64,7 @@ const title = computed(
       cups: 'Войти в Cups.online',
       max: 'Настроить MAX',
       mailru: 'Настроить Mail.ru',
+      logout: 'Выйти из аккаунта?',
       delete: 'Удалить аккаунт?',
     })[props.kind],
 );
@@ -186,16 +187,24 @@ async function submit() {
   const endpoint =
     props.kind === 'create'
       ? '/api/accounts'
-      : '/api/accounts/' + id + (['max', 'mailru', 'cups'].includes(props.kind) ? '/' + props.kind : '');
+      : '/api/accounts/' + id + (['max', 'mailru', 'cups', 'logout'].includes(props.kind) ? '/' + props.kind : '');
   const method = (
-    { create: 'POST', rename: 'PATCH', max: 'PUT', cups: 'PUT', mailru: 'PUT', delete: 'DELETE' } as const
+    {
+      create: 'POST',
+      rename: 'PATCH',
+      max: 'PUT',
+      cups: 'PUT',
+      mailru: 'PUT',
+      logout: 'POST',
+      delete: 'DELETE',
+    } as const
   )[props.kind];
   const body =
     props.kind === 'create'
       ? { name: name.value.trim(), provider: provider.value }
       : props.kind === 'rename'
         ? { name: name.value.trim() }
-        : props.kind === 'delete'
+        : props.kind === 'delete' || props.kind === 'logout'
           ? { confirm: id }
           : props.kind === 'cups'
             ? { email: email.value.trim(), password: token.value }
@@ -394,6 +403,10 @@ async function submit() {
             Изменить номер или запросить код повторно
           </v-btn>
         </template>
+        <p v-if="kind === 'logout'" class="mb-4">
+          Панель удалит данные входа для «{{ account?.name }}». Профиль останется, и вы сможете войти снова. Сессии на
+          других устройствах сохранятся.
+        </p>
         <p v-if="kind === 'delete'" class="mb-4">
           Удалить профиль «{{ account?.name }}» и сохранённые в панели данные входа?
         </p>
@@ -402,7 +415,7 @@ async function submit() {
           <v-btn
             v-if="maxStage !== 'web' || (kind !== 'max' && provider !== 'max')"
             type="submit"
-            :color="kind === 'delete' ? 'error' : 'primary'"
+            :color="kind === 'delete' || kind === 'logout' ? 'error' : 'primary'"
             :loading="saving"
             :disabled="!valid || saving"
             >{{
@@ -414,7 +427,9 @@ async function submit() {
                   ? 'Создать аккаунт'
                   : kind === 'delete'
                     ? 'Удалить'
-                    : 'Сохранить'
+                    : kind === 'logout'
+                      ? 'Выйти'
+                      : 'Сохранить'
             }}</v-btn
           >
         </div>

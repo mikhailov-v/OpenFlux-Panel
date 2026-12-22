@@ -23,7 +23,10 @@ const service = computed(
   () =>
     account.value && { cups: 'Cups.online', max: 'MAX', mailru: 'Mail.ru', yandex: 'Яндекс' }[account.value.provider],
 );
-const dialog = ref<{ kind: 'rename' | 'max' | 'mailru' | 'cups' | 'delete'; account: AccountSummary } | null>(null);
+const dialog = ref<{
+  kind: 'rename' | 'max' | 'mailru' | 'cups' | 'logout' | 'delete';
+  account: AccountSummary;
+} | null>(null);
 async function saved() {
   const removed = dialog.value?.kind === 'delete';
   if (removed && account.value) loginAttempts.delete(account.value.id);
@@ -70,6 +73,14 @@ async function saved() {
             @click="dialog = { kind: account.provider, account }"
             >Настроить {{ service }}</v-btn
           >
+          <v-btn
+            v-if="account.provider !== 'yandex' && account.configured"
+            variant="text"
+            color="error"
+            :disabled="!!account.busy || account.linked_nodes.length > 0"
+            @click="dialog = { kind: 'logout', account }"
+            >Выйти из {{ service }}</v-btn
+          >
           <v-btn variant="tonal" @click="dialog = { kind: 'rename', account }">Переименовать</v-btn>
           <v-btn
             variant="text"
@@ -80,8 +91,10 @@ async function saved() {
           >
         </div>
         <p v-if="account.linked_nodes.length" class="text-body-2 text-medium-emphasis mt-3">
-          Чтобы удалить аккаунт, сначала удалите привязанные ноды окончательно или переключите их на другой аккаунт.
-          Удалённые ноды тоже сохраняют привязку.
+          Чтобы
+          {{ account.provider !== 'yandex' && account.configured ? 'выйти или удалить аккаунт' : 'удалить аккаунт' }},
+          сначала удалите привязанные ноды окончательно или переключите их на другой аккаунт. Удалённые ноды тоже
+          сохраняют привязку.
         </p>
         <template v-if="account.provider === 'yandex'">
           <v-divider class="mt-5" />

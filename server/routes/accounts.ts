@@ -24,6 +24,15 @@ export function accountRoutes(app: PanelApp, { call }: RouteContext) {
     { schema: { ...params, body: object({ name: nodeName }) } },
     async (request) => call(request, 'account-rename', request.params.account, request.body.name),
   );
+  app.post<AccountParams & { Body: { confirm: string } }>(
+    '/api/accounts/:account/logout',
+    { schema: { ...params, body: object({ confirm: accountId }) } },
+    async (request) => {
+      if (request.body.confirm !== request.params.account)
+        throw new ApiError(400, 'confirmation_required', 'Подтвердите выход из выбранного аккаунта');
+      return call(request, 'account-logout', request.params.account);
+    },
+  );
   app.delete<AccountParams & { Body: { confirm: string } }>(
     '/api/accounts/:account',
     { schema: { ...params, body: object({ confirm: accountId }) } },

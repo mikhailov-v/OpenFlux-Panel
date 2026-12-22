@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildApp } from '../app.js';
@@ -563,7 +563,7 @@ test('node table GET query is authenticated, filters rows, and normalizes unsafe
 });
 
 test('authenticated account API isolates Yandex settings and accepts MAX credentials privately', async (t) => {
-  const { app } = await fixture(t),
+  const { app, root } = await fixture(t),
     session = await login(app);
   const h = { ...headers, cookie: session.cookie, 'x-csrf-token': session.csrf };
   const create = async (provider: string) => {
@@ -635,6 +635,29 @@ test('authenticated account API isolates Yandex settings and accepts MAX credent
   const list = await app.inject({ url: '/api/accounts', headers: h });
   assert.ok(!list.body.includes(token));
   assert.equal(list.json<AccountsTable>().accounts.find((a: { id: string }) => a.id === max)!.viewer_id, '123');
+  const logout = (account: string, confirm = account) =>
+    app.inject({ method: 'POST', url: '/api/accounts/' + account + '/logout', headers: h, payload: { confirm } });
+  assert.equal((await logout(max, id)).statusCode, 400);
+  assert.equal((await logout(id)).statusCode, 400);
+  for (const provider of ['max', 'mailru', 'cups']) {
+    const account = provider === 'max' ? max : await create(provider);
+    const dir = join(root, 'data', 'accounts', account);
+    if (provider !== 'max') {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, provider + '.json'), '{}', { mode: 0o600 });
+    }
+    const status = async () =>
+      (await app.inject({ url: '/api/accounts', headers: h }))
+        .json<AccountsTable>()
+        .accounts.find((a) => a.id === account)!;
+    assert.equal((await status()).configured, true);
+    const response = await logout(account);
+    assert.equal(response.statusCode, 200, response.body);
+    const after = await status();
+    assert.equal(after.configured, false);
+    assert.equal(after.viewer_id, undefined);
+    assert.equal((await logout(account)).statusCode, 200);
+  }
   assert.equal(
     (await app.inject({ method: 'DELETE', url: '/api/accounts/' + id, headers: h, payload: { confirm: max } }))
       .statusCode,

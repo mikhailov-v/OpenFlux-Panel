@@ -197,6 +197,7 @@ export function createApi(panel: Panel) {
       registry.renameAccount(id, name);
       return ok;
     },
+    'account-logout': (_owner: string, id: string) => accounts.logout(id),
     'account-delete': (_owner: string, id: string) => accounts.remove(id),
     'account-mailru': (_owner: string, id: string, cookies: string) => accounts.setMailru(id, cookies),
     'account-max': (_owner: string, id: string, profile: MaxProfile) => accounts.setMax(id, profile),

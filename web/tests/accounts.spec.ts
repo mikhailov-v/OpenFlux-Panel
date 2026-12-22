@@ -222,6 +222,16 @@ test('account table manages independent Yandex, MAX and Mail.ru profiles through
   await page.getByRole('textbox', { name: 'Найти аккаунт', exact: true }).fill('Переименованный');
   await expect(rows).toHaveCount(1);
   await renamed.getByRole('link', { name: 'Открыть аккаунт' }).click();
+  const logout = page.getByRole('button', { name: 'Выйти из MAX' });
+  await logout.click();
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(page.getByText('viewerId: 12345')).toBeVisible();
+  await logout.click();
+  await dialog.getByRole('button', { name: 'Выйти', exact: true }).click();
+  await expect(page.getByText('Нужен вход по номеру телефона')).toBeVisible();
+  await expect(page.getByText('viewerId: 12345')).toHaveCount(0);
+  await expect(logout).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Настроить MAX' })).toBeEnabled();
   await page.getByRole('button', { name: 'Удалить аккаунт' }).click();
   await dialog.getByRole('button', { name: 'Удалить', exact: true }).click();
   await expect(rows).toHaveCount(0);

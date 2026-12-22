@@ -197,18 +197,34 @@ export class Accounts {
     }
   }
 
-  remove(id: string) {
-    const profile = requireProfile(this.registry, id);
-    if (profile.provider === 'yandex') this.yandex(id).assertAvailable();
-    if (profile.provider === 'cups' && this.cups.busy(id))
+  private prepareRemoval(id: string, provider: AccountProvider) {
+    if (provider === 'yandex') this.yandex(id).assertAvailable();
+    if (provider === 'cups' && this.cups.busy(id))
       throw new ApiError(409, 'account_busy', 'Дождитесь операции Cups.online.');
-    if (profile.provider === 'mailru') this.assertMailruIdle(id);
+    if (provider === 'mailru') this.assertMailruIdle(id);
     this.assertUnused(id);
     this.logins.get(id)?.close();
     this.maxLogin.cancel(id);
     this.maxWebLogin.cancel(id);
     this.logins.delete(id);
     this.sessions.delete(id);
+  }
+
+  logout(id: string) {
+    const { provider } = requireProfile(this.registry, id);
+    if (provider === 'yandex') throw new ApiError(400, 'wrong_provider', 'Используйте выход из Яндекса');
+    this.prepareRemoval(id, provider);
+    const directory = this.registry.layout.accountDirectory(id);
+    const file = join(directory, { max: 'max.json', mailru: 'mailru.json', cups: 'cups.json' }[provider]);
+    if (existsSync(file)) {
+      rmSync(file);
+      syncDirectory(directory);
+    }
+    return { ok: true };
+  }
+
+  remove(id: string) {
+    this.prepareRemoval(id, requireProfile(this.registry, id).provider);
     const directory = this.registry.layout.accountDirectory(id);
     const staged = join(this.registry.layout.accounts, 'deleting-' + id);
     try {
