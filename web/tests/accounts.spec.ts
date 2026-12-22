@@ -295,6 +295,8 @@ test('account pages isolate Yandex login attempts and count only active nodes', 
   await expect(page.getByRole('link', { name: 'Дом', exact: true })).toHaveAttribute('href', '/nodes/' + node);
   await expect(page.getByRole('link', { name: 'Старый дом' })).toHaveAttribute('href', '/nodes/' + deleted);
   await expect(page.getByRole('button', { name: 'Удалить аккаунт' })).toBeDisabled();
+  await page.getByRole('group', { name: 'Удалить аккаунт' }).hover();
+  await expect(page.getByRole('tooltip').getByText(/Чтобы удалить аккаунт, переключите/)).toBeVisible();
   await page.getByRole('link', { name: 'К списку аккаунтов' }).click();
   await row(b).getByRole('link', { name: 'Открыть аккаунт' }).click();
   await page.getByRole('button', { name: 'Войти в Яндекс', exact: true }).click();
@@ -332,4 +334,44 @@ test('account filters and sort survive reload and browser history', async ({ pag
   await expect(page).toHaveURL(/sort=name/);
   await page.goForward();
   await expect(page).toHaveURL(/sort=service/);
+});
+
+test('disabled MAX logout and deletion explain node links on hover, keyboard focus and click', async ({ page }) => {
+  const id = 'a'.repeat(32);
+  const node = { id: 'b'.repeat(32), name: 'Дом', deleted: false };
+  await page.route('**/api/session', (r) =>
+    r.fulfill({ json: { logged_in: true, password_set: true, csrf: 'f'.repeat(64) } }),
+  );
+  await page.route(accountsUrl, (r) =>
+    accountReply(r, [
+      { id, provider: 'max', name: 'Домашний', configured: true, nodes: [node.id], linked_nodes: [node] },
+    ]),
+  );
+  await page.route('**/api/jobs', (r) => r.fulfill({ json: { jobs: [] } }));
+  await page.goto('/accounts/' + id);
+  const action = page.getByRole('group', { name: 'Выйти из MAX' });
+  await expect(action.getByRole('button')).toBeDisabled();
+  await action.hover();
+  const hint = page.getByRole('tooltip').getByText(/Чтобы выйти, переключите/);
+  await expect(hint).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(hint).toBeHidden();
+  await page.getByRole('button', { name: 'Переименовать' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(action).toBeFocused();
+  await expect(hint).toBeVisible();
+  const remove = page.getByRole('group', { name: 'Удалить аккаунт' });
+  await expect(remove.getByRole('button')).toBeDisabled();
+  await page.getByRole('button', { name: 'Переименовать' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(remove).toBeFocused();
+  await expect(page.getByRole('tooltip').getByText(/Чтобы удалить аккаунт, переключите/)).toBeVisible();
+  node.deleted = true;
+  await page.reload();
+  await action.click();
+  await expect(page.getByRole('tooltip').getByText(/Удалённые ноды сохраняют привязку. Чтобы выйти/)).toBeVisible();
+  await page.reload();
+  await remove.click();
+  await expect(page.getByRole('tooltip').getByText(/Чтобы удалить аккаунт, удалите их окончательно/)).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

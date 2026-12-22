@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AccountSummary } from '../../../shared/models';
 import { useDialogs, usePageData, useSession } from '../state';
+import AccountAction from '../components/AccountAction.vue';
 import AccountDialog from '../components/AccountDialog.vue';
 import YandexPanel from '../components/YandexPanel.vue';
 
@@ -19,6 +20,14 @@ const { editorAccounts } = useDialogs();
 const account = computed(() => accounts.value.find((a) => a.id === route.params.id));
 const activeNodes = computed(() => account.value?.linked_nodes.filter((n) => !n.deleted) ?? []);
 const deletedNodes = computed(() => account.value?.linked_nodes.filter((n) => n.deleted) ?? []);
+function actionHint(action: 'выйти' | 'удалить аккаунт') {
+  if (account.value?.linked_nodes.length) {
+    return activeNodes.value.length
+      ? `Аккаунт привязан к нодам. Чтобы ${action}, переключите их на другой аккаунт или удалите окончательно.`
+      : `Удалённые ноды сохраняют привязку. Чтобы ${action}, удалите их окончательно или восстановите и смените аккаунт.`;
+  }
+  return account.value?.busy ? `Чтобы ${action}, дождитесь завершения операции.` : '';
+}
 const service = computed(
   () =>
     account.value && { cups: 'Cups.online', max: 'MAX', mailru: 'Mail.ru', yandex: 'Яндекс' }[account.value.provider],
@@ -73,22 +82,18 @@ async function saved() {
             @click="dialog = { kind: account.provider, account }"
             >Настроить {{ service }}</v-btn
           >
-          <v-btn
+          <AccountAction
             v-if="account.provider !== 'yandex' && account.configured"
-            variant="text"
-            color="error"
-            :disabled="!!account.busy || account.linked_nodes.length > 0"
+            :label="'Выйти из ' + service"
+            :hint="actionHint('выйти')"
             @click="dialog = { kind: 'logout', account }"
-            >Выйти из {{ service }}</v-btn
-          >
+          />
           <v-btn variant="tonal" @click="dialog = { kind: 'rename', account }">Переименовать</v-btn>
-          <v-btn
-            variant="text"
-            color="error"
-            :disabled="!!account.busy || account.linked_nodes.length > 0"
+          <AccountAction
+            label="Удалить аккаунт"
+            :hint="actionHint('удалить аккаунт')"
             @click="dialog = { kind: 'delete', account }"
-            >Удалить аккаунт</v-btn
-          >
+          />
         </div>
         <p v-if="account.linked_nodes.length" class="text-body-2 text-medium-emphasis mt-3">
           Чтобы
