@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import type { ExperimentalPreview } from '../../shared/models.js';
 import { digest } from './auth.js';
 import { architecture, EngineError, type Engines } from './engine.js';
-import { devName, devVersion, upstreamRevision, type Revision } from './experimental.js';
+import { BUILDER_SOCKET, devName, devVersion, upstreamRevision, type Revision } from './experimental.js';
 import { ApiError } from './errors.js';
 import { JobFailure, type Jobs, type JobHandler } from './jobs.js';
 import type { Nodes } from './nodes.js';
@@ -21,8 +21,12 @@ export class ExperimentalUpdates {
     private jobs: Jobs,
     private fetchRevision = upstreamRevision,
   ) {}
+  /** Whether this device can compile the engine at all; a development panel cannot. */
+  canBuild() {
+    return existsSync(BUILDER_SOCKET);
+  }
   start() {
-    if (!existsSync('/run/openflux-panel/engine-builder.sock')) return;
+    if (!this.canBuild()) return;
     const check = () => void this.check().catch(() => {});
     check();
     this.timer = setInterval(check, 6 * 3600000);

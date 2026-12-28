@@ -17,7 +17,14 @@ import {
 import { join, resolve } from 'node:path';
 import { rejectSymlinks } from './registry.js';
 import type { EngineErrorCode } from '../../shared/engine-errors.js';
-import { devName, devVersion, buildLocal, BuildSpaceError, type Revision } from './experimental.js';
+import {
+  devName,
+  devVersion,
+  buildLocal,
+  BuilderUnavailableError,
+  BuildSpaceError,
+  type Revision,
+} from './experimental.js';
 import { parseOwn } from './json.js';
 
 /**
@@ -401,7 +408,14 @@ export class Engines {
     } catch (error) {
       if (error instanceof EngineError) throw error;
       if (phase === 'compiling')
-        throw new EngineError(error instanceof BuildSpaceError ? 'build_space' : 'build_failed', 'Compilation failed');
+        throw new EngineError(
+          error instanceof BuildSpaceError
+            ? 'build_space'
+            : error instanceof BuilderUnavailableError
+              ? 'builder_unavailable'
+              : 'build_failed',
+          'Compilation failed',
+        );
       if (phase === 'replacement') throw new EngineError('experimental_cleanup', 'Replacement failed');
       throw new EngineError('engine_failed', `Engine ${phase} failed; current version unchanged`);
     } finally {

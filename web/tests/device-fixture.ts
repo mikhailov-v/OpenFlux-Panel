@@ -4,6 +4,7 @@ export const readyEngine = {
   supported: ['v0.18.0'],
   sources: { 'v0.18.0': 'OpenFluxTeam/OpenFlux' },
   architecture: 'amd64',
+  can_build: true,
 };
 export const readyL3 = {
   available: true,

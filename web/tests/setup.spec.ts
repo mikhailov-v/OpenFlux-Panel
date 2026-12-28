@@ -1,6 +1,6 @@
 import { nodeListUrl, nodeListReply } from './node-list-fixture';
 import { test, expect } from '@playwright/test';
-import { readyEngine, readyL3, readyMetrics } from './device-fixture';
+import { mockDevice, readyEngine, readyL3, readyMetrics } from './device-fixture';
 import { jobBody, type SubmittedJob } from './requests';
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/metrics', (r) => r.fulfill({ json: readyMetrics }));
@@ -154,6 +154,7 @@ test('node journal persists across sessions; a node moves to another engine from
         // When the panel next supports two versions, a node moves between them on its page.
         supported: ['v0.17.1', 'v0.18.0'],
         sources: { 'v0.17.1': 'p1neappleXpress/OpenFlux', 'v0.18.0': 'OpenFluxTeam/OpenFlux' },
+        can_build: true,
         architecture: 'amd64',
         installed: ['v0.17.1', 'v0.18.0'].map((version) => ({ version, architecture: 'amd64' })),
       },
@@ -268,4 +269,54 @@ test('experimental update warns about permanent deletion including trash and req
   await update.click();
   await dialog.getByText('Обновить и удалить ноды').click();
   await expect.poll(() => writes).toEqual([{ kind: 'engine.experimental', confirm }]);
+});
+
+test('without the build service the experimental version cannot be built and the page says why', async ({ page }) => {
+  await mockDevice(page);
+  await page.route('**/api/session', (r) =>
+    r.fulfill({ json: { logged_in: true, password_set: true, csrf: 'a'.repeat(64) } }),
+  );
+  await page.route(nodeListUrl, (r) => nodeListReply(r, []));
+  await page.route('**/api/watchdog', (r) => r.fulfill({ json: { enabled: true, nodes: {} } }));
+  let can_build = false;
+  await page.route('**/api/engines', (r) =>
+    r.fulfill({
+      json: {
+        ...readyEngine,
+        can_build,
+        experimental: {
+          version: 'dev-bbbbbbbbbbbb',
+          commit: 'b'.repeat(40),
+          previous: null,
+          date: '2026-12-12',
+          message: 'update',
+          passed: true,
+          confirm: 'b'.repeat(64),
+          nodes: [],
+        },
+      },
+    }),
+  );
+  // A build that was started before the panel could tell that there is no service.
+  const failed = {
+    id: 'c'.repeat(32),
+    kind: 'engine.experimental',
+    resource: 'engine',
+    state: 'failed',
+    progress: 'build_failed',
+    created_at: '2026-12-28T20:07:26.655Z',
+    updated_at: '2026-12-28T20:07:26.915Z',
+  };
+  await page.route('**/api/jobs', (r) => r.fulfill({ json: { jobs: [failed] } }));
+  await page.goto('/device');
+  const build = page.getByRole('button', { name: 'Собрать и установить' });
+  await expect(build).toBeDisabled();
+  await expect(build).toHaveAccessibleDescription(/нет службы сборки/);
+  await expect(page.getByText('Локальная сборка не удалась')).toBeHidden();
+
+  can_build = true;
+  await page.reload();
+  await expect(build).toBeEnabled();
+  await expect(page.getByText('нет службы сборки')).toBeHidden();
+  await expect(page.getByText('Локальная сборка не удалась')).toBeVisible();
 });

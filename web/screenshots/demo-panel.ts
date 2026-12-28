@@ -221,6 +221,7 @@ export async function mockPanel(page: Page, state: DemoState) {
         installed: state.engine ? [{ version: 'v0.18.0', architecture: 'arm64' }] : [],
         supported: ['v0.18.0'],
         sources: { 'v0.18.0': 'OpenFluxTeam/OpenFlux' },
+        can_build: true,
         architecture: 'arm64',
       }),
     ),

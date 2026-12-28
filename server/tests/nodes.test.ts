@@ -1,4 +1,5 @@
 import { ExperimentalUpdates } from '../core/experimental-updates.js';
+import { buildLocal } from '../core/experimental.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, symlinkSync, unlinkSync } from 'node:fs';
@@ -25,9 +26,9 @@ async function fixture(t: { after: (fn: () => unknown) => void }) {
   const binary = Buffer.alloc(128);
   binary.set([127, 69, 76, 70, 2, 1]);
   binary.writeUInt16LE(architecture() === 'arm64' ? 183 : 62, 18);
-  let build: () => Promise<Buffer> = async () => binary;
+  let build: typeof buildLocal = async () => binary;
   const engines = new Engines(root, {
-    build: () => build(),
+    build: (commit, progress) => build(commit, progress),
     freeBytes: () => 1e9,
     download: async () => binary,
     releases: trusting(binary),
@@ -76,7 +77,7 @@ async function fixture(t: { after: (fn: () => unknown) => void }) {
   }
   return {
     root,
-    setBuild: (fn: () => Promise<Buffer>) => {
+    setBuild: (fn: typeof buildLocal) => {
       build = fn;
     },
     binary,
@@ -725,6 +726,9 @@ test('experimental replacement requires the exact preview and purges only the ol
     throw Error('offline');
   });
   assert.equal((await replace()).progress, 'build_failed');
+  // No build service on the device, as on a development panel.
+  f.setBuild((sha, progress) => buildLocal(sha, progress, '/nonexistent/engine-builder.sock'));
+  assert.equal((await replace()).progress, 'builder_unavailable');
   assert.equal((await f.nodes.list('all')).length, 4);
   f.setBuild(async () => {
     f.registry.renameNode(trash.id, 'changed');

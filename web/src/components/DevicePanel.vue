@@ -25,6 +25,12 @@ const active = computed(
 );
 const confirmation = ref<ExperimentalPreview | null>(null);
 const devJob = computed(() => props.jobs.find((j) => j.kind === 'engine.experimental'));
+/** The result of the last build; without the build service only the reason for that matters. */
+const devProgress = computed(() => {
+  const progress = devJob.value?.progress;
+  if (!progress || (!engine.value?.can_build && ['build_failed', 'builder_unavailable'].includes(progress))) return '';
+  return progressMessages[progress] ?? progress;
+});
 const devInstalled = computed(() => installedVersions(engine.value).find((v) => v.startsWith('dev-')));
 /** Why an experimental version is risky: its own tests on GitHub failed, or their result is unknown (null). */
 const untested = ({ passed }: ExperimentalPreview) =>
@@ -194,14 +200,22 @@ onUnmounted(() => {
             }}
           </p>
           <p v-if="engine.experimental.version === devInstalled">Установлена последняя экспериментальная версия.</p>
-          <v-btn v-else color="primary" :disabled="active || checking" @click="confirmation = engine.experimental">{{
-            devInstalled ? 'Обновить ядро' : 'Собрать и установить'
-          }}</v-btn>
+          <template v-else>
+            <p v-if="!engine.can_build" id="no-builder" class="text-body-2 mb-2">
+              На этом устройстве нет службы сборки, поэтому собрать ядро нельзя. Она появляется при установке панели
+              установщиком.
+            </p>
+            <v-btn
+              color="primary"
+              :disabled="active || checking || !engine.can_build"
+              :aria-describedby="engine.can_build ? undefined : 'no-builder'"
+              @click="confirmation = engine.experimental"
+              >{{ devInstalled ? 'Обновить ядро' : 'Собрать и установить' }}</v-btn
+            >
+          </template>
         </template>
         <v-btn variant="text" :disabled="active" :loading="checking" @click="checkDev">Проверить обновления ядра</v-btn>
-        <p v-if="devJob" role="status" class="text-body-2 mt-2">
-          {{ progressMessages[devJob.progress] ?? devJob.progress }}
-        </p>
+        <p v-if="devProgress" role="status" class="text-body-2 mt-2">{{ devProgress }}</p>
         <v-dialog :model-value="!!confirmation" max-width="550" @update:model-value="confirmation = null">
           <v-card v-if="confirmation" class="pa-5">
             <h3>

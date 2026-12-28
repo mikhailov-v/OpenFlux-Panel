@@ -42,12 +42,11 @@ export async function upstreamRevision(): Promise<Revision> {
   };
 }
 export class BuildSpaceError extends Error {}
+export class BuilderUnavailableError extends Error {}
+/** The socket of the service that compiles the engine. The installer of the panel sets it up. */
+export const BUILDER_SOCKET = '/run/openflux-panel/engine-builder.sock';
 /** Only the SHA is sent to the isolated, socket-activated compiler. */
-export async function buildLocal(
-  commit: string,
-  progress: (phase: string) => void,
-  path = '/run/openflux-panel/engine-builder.sock',
-) {
+export async function buildLocal(commit: string, progress: (phase: string) => void, path = BUILDER_SOCKET) {
   if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('Invalid revision');
   const socket = createConnection(path);
   socket.setTimeout(3700000, () => socket.destroy(Error('Build timeout')));
@@ -88,6 +87,10 @@ export async function buildLocal(
     if (!binary || offset !== binary.length || createHash('sha256').update(binary).digest('hex') !== hash)
       throw Error('Incomplete build');
     return binary;
+  } catch (error) {
+    // Nothing answered at the socket: the build has not started.
+    if ((error as NodeJS.ErrnoException).syscall === 'connect') throw new BuilderUnavailableError();
+    throw error;
   } finally {
     socket.destroy();
   }

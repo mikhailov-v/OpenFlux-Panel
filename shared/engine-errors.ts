@@ -5,6 +5,8 @@
 export const engineErrorMessages = {
   build_failed:
     'Локальная сборка не удалась. Проверьте журнал openflux-engine-builder@*.service. Текущая версия сохранена.',
+  builder_unavailable:
+    'Сборка не началась: служба сборки не отвечает. Её добавляет установщик панели. На устройстве проверьте службу openflux-engine-builder.socket.',
   build_space: 'Для сборки нужно не менее 2 ГиБ свободного места в /var/tmp.',
   experimental_changed: 'Сборка или список нод изменились. Проверьте обновления и подтвердите заново.',
   experimental_cleanup:

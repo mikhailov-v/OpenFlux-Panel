@@ -197,6 +197,8 @@ export interface ExperimentalPreview {
 }
 export interface EngineStatus {
   experimental?: ExperimentalPreview | null;
+  /** Whether the service that compiles the experimental engine is on this device. */
+  can_build: boolean;
   installed: {
     version: string;
     architecture: string;

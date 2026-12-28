@@ -143,6 +143,7 @@ export function createApi(panel: Panel) {
       return {
         installed,
         experimental: panel.experimental.current(installed) ?? null,
+        can_build: panel.experimental.canBuild(),
         supported: [...dev, ...ENGINE_VERSIONS],
         sources: Object.fromEntries(ENGINE_VERSIONS.map((v) => [v, PINNED_RELEASES[v]!.repository])),
         architecture: architecture(),
