@@ -35,7 +35,7 @@ SYSTEM_FILES = [str(CONFIG), '/usr/local/libexec/openflux-panel-helper',
     '/etc/systemd/system/openflux-node@.service', '/etc/systemd/system/openflux-panel-l3.service',
     '/etc/systemd/system/openflux-panel-l3.timer', '/usr/local/libexec/openflux-max-browser',
     '/etc/systemd/system/openflux-max-browser.socket', '/etc/systemd/system/openflux-max-browser@.service',
-    '/usr/local/libexec/openflux-engine-builder', '/etc/systemd/system/openflux-engine-builder.socket',
+    '/usr/local/libexec/openflux-panel-update', '/usr/local/libexec/openflux-engine-builder', '/etc/systemd/system/openflux-engine-builder.socket',
     '/etc/systemd/system/openflux-engine-builder@.service']
 PANEL = 'openflux-panel.service'
 

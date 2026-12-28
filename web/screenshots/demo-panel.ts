@@ -271,15 +271,16 @@ export async function mockPanel(page: Page, state: DemoState) {
     ),
   );
   await page.route('**/api/watchdog', (r) => r.fulfill(json({ enabled: state.watchdog, nodes: {} })));
-  await page.route('**/api/version', (r) => r.fulfill(json({ version: '0.1.0', revision: null })));
+  await page.route('**/api/version', (r) => r.fulfill(json({ version: '0.1.5', revision: null })));
   await page.route('**/api/panel/updates', (r) =>
     r.fulfill(
       json({
         enabled: true,
-        current: '0.1.0',
+        current: '0.1.5',
         checked_at: ago(240),
-        latest: { version: '0.1.0', date: '2026-11-28', notes: '' },
-        available: false,
+        latest: { version: '0.1.6', date: '2026-11-28', notes: 'Обновлена справка панели.' },
+        available: true,
+        can_install: true,
         failed: false,
       }),
     ),

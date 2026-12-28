@@ -6,6 +6,7 @@ import { Nodes } from './nodes.js';
 import { Registry } from './registry.js';
 import { Auth } from './auth.js';
 import { Engines, EngineError, architecture } from './engine.js';
+import { PanelInstaller } from './panel-installer.js';
 import { PanelUpdates } from './panel-updates.js';
 import { log } from './log.js';
 import { Jobs, JobFailure, JobRunner, type StoredJob, type JobHandler } from './jobs.js';
@@ -40,11 +41,15 @@ export interface Panel {
  */
 export async function createPanel(installation: string): Promise<Panel> {
   const registry = new Registry(installation);
+  const installer =
+    process.env.PANEL_WEB_UPDATE === installation && installation === '/var/lib/openflux-panel'
+      ? new PanelInstaller()
+      : undefined;
   const auth = new Auth(registry),
-    jobs = new Jobs(registry),
+    jobs = new Jobs(registry, Date.now, () => !!installer?.busy()),
     engines = new Engines(installation),
     setup = new Setup();
-  const panelUpdates = new PanelUpdates(registry.layout.data);
+  const panelUpdates = new PanelUpdates(registry.layout.data, fetch, Date.now, undefined, installer);
   // Device metadata comes from the registry, without a full node/service inventory.
   const metrics = new Metrics(installation, () => deviceNodes(registry));
   const nodes = new Nodes(registry, engines, jobs);

@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ANNOUNCEMENT_URL, PanelUpdates, newerVersion } from '../core/panel-updates.js';
+import { PanelInstaller } from '../core/panel-installer.js';
 import { buildApp } from '../app.js';
 import { setPassword } from '../core/auth.js';
 import type { PanelSession, PanelUpdateStatus } from '../../shared/models.js';
@@ -181,9 +182,58 @@ test('the owner reads and turns off checks over HTTP', async (t) => {
   assert.equal((await post('/api/panel/updates/check', session, {})).statusCode, 403);
   const csrf = { ...session, 'x-csrf-token': login.json<PanelSession>().csrf! };
   assert.equal((await post('/api/panel/updates', csrf, {})).statusCode, 400);
+  const url = '/api/panel/updates/install',
+    body = { password, version: '0.4.0' };
+  assert.equal((await post(url, headers, body)).statusCode, 401);
+  assert.equal((await post(url, session, body)).statusCode, 403);
+  assert.equal((await post(url, csrf, { ...body, version: '../0.4.0' })).statusCode, 400);
+  assert.equal((await post(url, csrf, { ...body, password: 'incorrect' })).statusCode, 403);
+  assert.equal((await post(url, csrf, body)).statusCode, 409);
   const off = await post('/api/panel/updates', csrf, { enabled: false });
   assert.equal(off.json<PanelUpdateStatus>().enabled, false);
   const status = await app.inject({ url: '/api/panel/updates', headers: session });
   assert.deepEqual(status.json<PanelUpdateStatus>(), { ...off.json<PanelUpdateStatus>() });
   assert.equal(status.json<PanelUpdateStatus>().latest, null);
+});
+
+test('only the announced upgrade can start, and the next panel reads its result', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'panel-install-'));
+  const path = join(root, 'state');
+  const calls: string[] = [];
+  const installer = new PanelInstaller(path, async (version) => {
+    calls.push(version);
+    writeFileSync(path, version + ' installing\n');
+    return '';
+  });
+  const updates = new PanelUpdates(
+    root,
+    async () => announce('0.4.0'),
+    Date.now,
+    () => '0.3.0',
+    installer,
+  );
+  t.after(() => {
+    updates.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  await updates.tick();
+  await assert.rejects(updates.install('0.3.0'), { code: 'update_changed' });
+  await assert.rejects(updates.install('0.5.0'), { code: 'update_changed' });
+  const first = updates.install('0.4.0');
+  await assert.rejects(updates.install('0.4.0'), { code: 'update_busy' });
+  assert.equal((await first).stage, 'downloading');
+  assert.equal(updates.status().installation?.stage, 'installing');
+  await assert.rejects(updates.install('0.4.0'), { code: 'update_busy' });
+  assert.deepEqual(calls, ['0.4.0']);
+  writeFileSync(path, '0.4.0 done\n');
+  const reopened = new PanelInstaller(path);
+  assert.deepEqual(reopened.status(), { version: '0.4.0', stage: 'done' });
+  assert.equal(reopened.busy(), false);
+  writeFileSync(path, '0.4.0 failed\n');
+  assert.equal(reopened.status()?.stage, 'failed');
+  const unavailable = new PanelInstaller(path, async () => {
+    throw Error('offline');
+  });
+  await assert.rejects(unavailable.start('0.4.0'), { code: 'update_unavailable' });
+  assert.equal(unavailable.busy(), false);
 });

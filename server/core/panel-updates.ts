@@ -5,6 +5,8 @@ import { atomicWrite, privateRead } from './node-files.js';
 import { rejectSymlinks } from './registry.js';
 import { obj, parseOutside, parseOwn, str } from './json.js';
 import { errorKind, log } from './log.js';
+import { ApiError } from './errors.js';
+import type { PanelInstaller } from './panel-installer.js';
 import { panelVersion } from './version.js';
 
 export const ANNOUNCEMENT_URL = 'https://github.com/mikhailov-v/OpenFlux-Panel/releases/latest/download/latest.json';
@@ -47,11 +49,7 @@ export function newerVersion(candidate: string, current: string): boolean {
   return false;
 }
 
-/**
- * Looks once a day for a newer panel version and tells the owner. The panel is updated
- * from a terminal as before; nothing is downloaded here. Failures go to the journal and
- * are flagged on the page; the page keeps showing the last answer.
- */
+/** Checking for releases never starts installation. */
 export class PanelUpdates {
   private path: string;
   private data: Data;
@@ -64,6 +62,7 @@ export class PanelUpdates {
     private request: typeof fetch = fetch,
     private now = Date.now,
     private current = () => panelVersion().version,
+    private installer?: PanelInstaller,
   ) {
     const directory = join(dataDirectory, 'panel-updates');
     rejectSymlinks(directory);
@@ -80,6 +79,7 @@ export class PanelUpdates {
     const latest = this.data.latest,
       current = this.current();
     return {
+      ...(this.installer && { can_install: true, installation: this.installer.status() }),
       enabled: this.data.enabled,
       current,
       checked_at: this.data.checked_at ? new Date(this.data.checked_at).toISOString() : null,
@@ -87,6 +87,14 @@ export class PanelUpdates {
       available: !!latest && newerVersion(latest.version, current),
       failed: this.data.attempted_at > this.data.checked_at,
     };
+  }
+  async install(version: string) {
+    const status = this.status();
+    if (!status.available || status.latest?.version !== version || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version))
+      throw new ApiError(409, 'update_changed', 'Проверьте доступную версию ещё раз');
+    if (!this.installer)
+      throw new ApiError(409, 'update_unsupported', 'Для этой установки требуется обновление из терминала');
+    return this.installer.start(version);
   }
   /** Turning checks on asks right away if the last answer is old. */
   configure(enabled: boolean): PanelUpdateStatus {

@@ -160,11 +160,15 @@ if [[ ! -d "$RELEASE" ]]; then
   runuser -u "$USER_NAME" -- mv "$STAGE" "$RELEASE"
   OWN_STAGE=
 fi
+# Stamp the root-owned updater from the verified archive, never from writable app files.
+VERSION=$(tar -xOzf "$BUNDLE" package.json | sed -nE 's/^  "version": "([0-9]+\.[0-9]+\.[0-9]+)",$/\1/p')
+[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+sed "s/^current=@VERSION@$/current=$VERSION/" "$HERE/panel-update" > "$TEMP/panel-update"
 # Root-owned launcher, config and helpers.
 HELPER_SOCKET=openflux-panel-helper.socket
 BROWSER_SOCKET=openflux-max-browser.socket
 BUILDER_SOCKET=openflux-engine-builder.socket
-FILES=(/etc/openflux-panel.conf /usr/local/libexec/openflux-panel-node /usr/local/sbin/openflux-panel-ctl /etc/systemd/system/openflux-panel.service /etc/systemd/system/openflux-node@.service /usr/local/sbin/openflux-panel-l3 /etc/systemd/system/openflux-panel-l3.service /etc/systemd/system/openflux-panel-l3.timer /usr/local/libexec/openflux-panel-helper "/etc/systemd/system/$HELPER_SOCKET" /etc/systemd/system/openflux-panel-helper@.service /usr/local/libexec/openflux-max-browser "/etc/systemd/system/$BROWSER_SOCKET" /etc/systemd/system/openflux-max-browser@.service /usr/local/libexec/openflux-engine-builder "/etc/systemd/system/$BUILDER_SOCKET" /etc/systemd/system/openflux-engine-builder@.service)
+FILES=(/etc/openflux-panel.conf /usr/local/libexec/openflux-panel-node /usr/local/sbin/openflux-panel-ctl /etc/systemd/system/openflux-panel.service /etc/systemd/system/openflux-node@.service /usr/local/sbin/openflux-panel-l3 /etc/systemd/system/openflux-panel-l3.service /etc/systemd/system/openflux-panel-l3.timer /usr/local/libexec/openflux-panel-helper "/etc/systemd/system/$HELPER_SOCKET" /etc/systemd/system/openflux-panel-helper@.service /usr/local/libexec/openflux-max-browser "/etc/systemd/system/$BROWSER_SOCKET" /etc/systemd/system/openflux-max-browser@.service /usr/local/libexec/openflux-engine-builder "/etc/systemd/system/$BUILDER_SOCKET" /etc/systemd/system/openflux-engine-builder@.service /usr/local/libexec/openflux-panel-update)
 for i in "${!FILES[@]}"; do [[ ! -e ${FILES[$i]} ]] || cp -a "${FILES[$i]}" "$TEMP/old-$i"; done
 OLD_LINK=$(readlink "$ROOT/app/current" || true)
 OLD_ACTIVE=$(systemctl is-active openflux-panel.service || true)
@@ -206,6 +210,11 @@ trap rollback EXIT
 # start an older application after the new one has migrated the database schema.
 [[ ! -L "$ROOT/data" && ! -L "$ROOT/data/panel.sqlite3" ]] || exit 2
 if [[ -f /etc/systemd/system/openflux-panel.service ]]; then systemctl stop openflux-panel.service; fi
+if [[ ${OPENFLUX_BACKUP:-} == yes ]]; then
+  archive=$(mktemp /root/openflux-data-XXXXXXXX.tgz)
+  runuser -u "$USER_NAME" -- tar -C "$ROOT" -czf - data > "$archive"
+  echo "Резервная копия: $archive"
+fi
 if [[ -f "$ROOT/data/panel.sqlite3" ]]; then
   install -d -o "$USER_NAME" -g "$GROUP_NAME" -m 700 "$TEMP/database"
   runuser -u "$USER_NAME" -- "$NODE" --input-type=module -e '
@@ -224,6 +233,7 @@ install -d -m 755 /usr/local/libexec
 install -o root -g root -m 755 "$HERE/node-launcher" /usr/local/libexec/openflux-panel-node
 install -o root -g root -m 755 "$HERE/panel-ctl" /usr/local/sbin/openflux-panel-ctl
 install -o root -g root -m 755 "$HERE/l3-ctl" /usr/local/sbin/openflux-panel-l3
+install -o root -g root -m 755 "$TEMP/panel-update" /usr/local/libexec/openflux-panel-update
 install -o root -g root -m 755 "$HERE/root-helper" /usr/local/libexec/openflux-panel-helper
 install -o root -g root -m 755 "$HERE/max-browser" /usr/local/libexec/openflux-max-browser
 install -o root -g root -m 755 "$HERE/engine-builder" /usr/local/libexec/openflux-engine-builder
@@ -354,6 +364,7 @@ User=$USER_NAME
 Group=$GROUP_NAME
 WorkingDirectory=$ROOT
 Environment=PANEL_STATE_ROOT=$ROOT
+Environment=PANEL_WEB_UPDATE=$ROOT
 Environment=PANEL_PORT=$PORT
 Environment=PANEL_HOST=$LISTEN
 Environment=PANEL_ORIGIN=$ORIGIN

@@ -48,6 +48,7 @@ export class Jobs {
   constructor(
     private registry: Registry,
     private now: () => number = Date.now,
+    private updating = () => false,
   ) {}
   /**
    * Bound the table without ever touching unresolved jobs (holds_lock=1): they carry
@@ -86,6 +87,7 @@ export class Jobs {
           throw new ApiError(409, 'idempotency_conflict', 'Этот ключ уже использован для другого запроса');
         return previous;
       }
+      if (this.updating()) throw new ApiError(409, 'update_busy', 'Дождитесь завершения обновления панели');
       this.prune(db);
       const definition = create(db);
       if (

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
-import type { PanelUpdateStatus } from '../../../shared/models';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import type { PanelInstallation, PanelUpdateStatus } from '../../../shared/models';
 import { useApi } from '../state';
 import { errorText, isQuiet } from '../api';
 
@@ -13,6 +13,63 @@ const version = ref<{ version: string; revision: string | null } | null>(null),
   updateError = ref('');
 const controller = new AbortController();
 let alive = true;
+const confirming = ref(false),
+  password = ref(''),
+  waiting = ref(false);
+const progress = computed(() => update.value?.installation);
+const running = computed(() => progress.value?.stage === 'downloading' || progress.value?.stage === 'installing');
+const locked = computed(() => updateBusy.value || running.value || confirming.value);
+let timer: ReturnType<typeof setTimeout>;
+watch(running, (active) => {
+  if (active) timer = setTimeout(poll, 2000);
+});
+
+async function poll() {
+  try {
+    const next = await api.get<PanelUpdateStatus>('/api/panel/updates', { signal: controller.signal, timeout: 5000 });
+    if (!alive) return;
+    waiting.value = false;
+    const target = progress.value?.version;
+    update.value = next;
+    if (next.current === target && next.installation?.stage === 'done') {
+      window.location.reload();
+      return;
+    }
+    if (!next.installation) updateError.value = 'Не удалось подтвердить результат. Проверьте установленную версию.';
+  } catch (e) {
+    if (isQuiet(e)) return;
+    waiting.value = true;
+  }
+  if (alive && running.value) timer = setTimeout(poll, 2000);
+}
+
+async function install() {
+  if (!password.value || !update.value?.latest || updateBusy.value || running.value) return;
+  updateBusy.value = true;
+  updateError.value = '';
+  try {
+    const request = api.post<PanelInstallation>(
+      '/api/panel/updates/install',
+      { password: password.value, version: update.value.latest.version },
+      { signal: controller.signal, timeout: 15000 },
+    );
+    password.value = '';
+    const result = await request;
+    if (alive) {
+      update.value.installation = result;
+      confirming.value = false;
+    }
+  } catch (e) {
+    if (alive && !isQuiet(e))
+      updateError.value = errorText(
+        e,
+        'Не удалось начать обновление',
+        'Нет ответа панели. Обновите страницу, чтобы проверить состояние.',
+      );
+  } finally {
+    updateBusy.value = false;
+  }
+}
 onMounted(async () => {
   const options = { signal: controller.signal };
   await Promise.all([
@@ -32,6 +89,7 @@ onMounted(async () => {
 });
 onUnmounted(() => {
   alive = false;
+  clearTimeout(timer);
   controller.abort();
 });
 /** Turns the daily check on or off (`enabled`), or asks now (no argument). */
@@ -78,10 +136,72 @@ const day = (date: string) => new Date(date + 'T00:00:00').toLocaleDateString('r
       <p v-if="update.latest.date" class="text-body-2">Выпущена {{ day(update.latest.date) }}.</p>
       <p v-if="update.latest.notes" class="text-body-2 notes mt-2">{{ update.latest.notes }}</p>
     </v-alert>
-    <p class="text-body-2 text-medium-emphasis">
-      Панель обновляется на плате из терминала: новой сборке нужны права root, а ошибка при обновлении из браузера могла
-      бы закрыть доступ к самой панели. Порядок описан в документации («Обновление панели»).
-    </p>
+    <div v-if="running" role="status" class="my-3">
+      <v-progress-linear indeterminate color="primary" class="mb-2" />
+      <p v-if="waiting">Ждём подключения к панели после перезапуска…</p>
+      <p v-else-if="progress?.stage === 'downloading'">Скачиваем и проверяем версию {{ progress.version }}…</p>
+      <p v-else>Устанавливаем версию {{ progress?.version }}. Панель ненадолго отключится.</p>
+    </div>
+    <template v-else-if="update">
+      <v-alert
+        v-if="progress?.stage === 'failed' || (progress?.stage === 'done' && progress.version !== update.current)"
+        type="error"
+        variant="tonal"
+        class="my-3"
+      >
+        Не удалось обновить панель до версии {{ progress.version }}. Работает версия {{ update.current }}. Проверьте
+        журнал openflux-panel-update на устройстве.
+      </v-alert>
+      <v-alert v-else-if="progress?.stage === 'done'" type="success" variant="tonal" class="my-3">
+        Панель обновлена до версии {{ update.current }}.
+      </v-alert>
+      <template v-if="update.available && update.latest">
+        <p v-if="!update.can_install" class="text-body-2">
+          Для этой установки обновление доступно через терминал. См. раздел «Обновление панели» в документации.
+        </p>
+        <v-btn
+          v-else-if="!confirming"
+          color="primary"
+          :disabled="updateBusy"
+          @click="
+            confirming = true;
+            updateError = '';
+          "
+          >Обновить панель</v-btn
+        >
+        <form v-else @submit.prevent="install">
+          <p class="text-body-2 mb-3">
+            Перед установкой версии {{ update.latest.version }} панель сохранит резервную копию на устройстве и
+            перезапустится. Дождитесь завершения обновления.
+          </p>
+          <v-text-field
+            v-model="password"
+            label="Пароль панели"
+            type="password"
+            autocomplete="current-password"
+            maxlength="1024"
+            :disabled="updateBusy"
+            required
+          />
+          <div class="d-flex flex-wrap ga-2">
+            <v-btn type="submit" color="primary" :loading="updateBusy" :disabled="!password || updateBusy"
+              >Установить {{ update.latest.version }}</v-btn
+            >
+            <v-btn
+              variant="text"
+              :disabled="updateBusy"
+              @click="
+                confirming = false;
+                password = '';
+                updateError = '';
+              "
+              >Отмена</v-btn
+            >
+          </div>
+        </form>
+      </template>
+    </template>
+    <p v-if="updateError" role="alert" class="text-error mt-2">{{ updateError }}</p>
     <template v-if="update">
       <v-switch
         :model-value="update.enabled"
@@ -91,7 +211,7 @@ const day = (date: string) => new Date(date + 'T00:00:00').toLocaleDateString('r
         class="mt-3"
         hide-details
         inset
-        :disabled="updateBusy"
+        :disabled="locked"
         @update:model-value="changeUpdates(!!$event)"
       />
       <div class="d-flex flex-wrap align-center ga-2 mt-1">
@@ -103,7 +223,12 @@ const day = (date: string) => new Date(date + 'T00:00:00').toLocaleDateString('r
           </template>
           <template v-else-if="update.enabled">Проверка ещё не выполнялась.</template>
         </p>
-        <v-btn variant="text" size="small" :loading="updateBusy" :disabled="updateBusy" @click="changeUpdates()"
+        <v-btn
+          variant="text"
+          size="small"
+          :loading="updateBusy && !confirming"
+          :disabled="locked"
+          @click="changeUpdates()"
           >Проверить сейчас</v-btn
         >
       </div>
@@ -120,7 +245,6 @@ const day = (date: string) => new Date(date + 'T00:00:00').toLocaleDateString('r
         >
       </div>
     </div>
-    <p v-if="updateError" role="alert" class="text-error">{{ updateError }}</p>
   </v-card>
 </template>
 <style scoped>

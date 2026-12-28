@@ -6,7 +6,8 @@ import { connect } from 'node:net';
  * that systemd starts for each connection on a socket only the panel's group can open
  * (`installer/root-helper`). A request is one fixed command; the helper validates it again.
  */
-export type HelperCommand = ['node', 'start' | 'stop' | 'restart' | 'logs', string] | ['l3', 'status' | 'prepare'];
+export type HelperCommand =
+  ['node', 'start' | 'stop' | 'restart' | 'logs', string] | ['l3', 'status' | 'prepare'] | ['panel', 'update', string];
 
 export const HELPER_SOCKET = '/run/openflux-panel/helper.sock';
 
@@ -30,6 +31,7 @@ export interface HelperOptions {
  * `fail <status>\n`; a closed connection without either is an unavailable helper.
  */
 export function rootHelper(command: HelperCommand, options: HelperOptions): Promise<string> {
+  if (command[0] === 'panel' && !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(command[2])) throw Error('Invalid panel version');
   if (command[0] === 'node' && !/^[a-f0-9]{32}$/.test(command[2])) throw Error('Invalid instance ID');
   return new Promise((resolve, reject) => {
     const socket = connect(options.socket ?? HELPER_SOCKET);

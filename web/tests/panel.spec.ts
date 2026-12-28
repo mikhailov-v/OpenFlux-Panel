@@ -197,3 +197,47 @@ test('settings show a newer panel version, check on demand and turn the daily ch
   await expect(about.getByText('Ежедневная проверка выключена.', { exact: false })).toBeVisible();
   expect(sent).toEqual(['check', { enabled: false }]);
 });
+
+test('panel installation requires confirmation and reconnects after restart', async ({ page }) => {
+  let started = false,
+    polls = 0;
+  await page.route('**/api/panel/updates', (r) => {
+    if (started && ++polls === 1) return r.abort();
+    return r.fulfill({
+      json: {
+        enabled: true,
+        current: started ? '0.4.0' : '0.3.0',
+        checked_at: null,
+        failed: false,
+        available: !started,
+        can_install: true,
+        latest: { version: '0.4.0', date: null, notes: '' },
+        installation: started ? { version: '0.4.0', stage: 'done' } : undefined,
+      },
+    });
+  });
+  await page.route('**/api/panel/updates/install', (r) => {
+    expect(r.request().postDataJSON()).toEqual({ version: '0.4.0', password: 'ui-test-password' });
+    started = true;
+    return r.fulfill({ status: 202, json: { version: '0.4.0', stage: 'downloading' } });
+  });
+  await page.goto('/');
+  await page.getByLabel('Пароль панели').fill('ui-test-password');
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Первый запуск', exact: true })).toBeVisible();
+  await page.goto('/settings');
+  const about = page.getByRole('region', { name: 'О панели' });
+  const start = about.getByRole('button', { name: 'Обновить панель' });
+  await start.click();
+  const confirm = about.getByRole('button', { name: 'Установить 0.4.0' });
+  await expect(confirm).toBeDisabled();
+  await about.getByRole('button', { name: 'Отмена' }).click();
+  expect(started).toBe(false);
+  await start.click();
+  await about.getByLabel('Пароль панели').fill('ui-test-password');
+  await confirm.click();
+  await expect(about).toContainText('Скачиваем и проверяем');
+  await expect(about).toContainText('Ждём подключения');
+  await expect(about).toContainText('Панель обновлена до версии 0.4.0');
+  await expect(start).toHaveCount(0);
+});

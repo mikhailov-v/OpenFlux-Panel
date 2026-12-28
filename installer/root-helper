@@ -10,6 +10,11 @@ command=()
 case "${#words[@]} ${words[0]:-} ${words[1]:-}" in
   '3 node start' | '3 node stop' | '3 node restart' | '3 node logs')
     command=(/usr/local/sbin/openflux-panel-ctl "${words[1]}" "${words[2]}") ;;
+  '3 panel update')
+    [[ ${words[2]} =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || { echo 'fail 2'; exit 0; }
+    command=(systemd-run --quiet --collect --unit=openflux-panel-update --service-type=notify
+      --property=NotifyAccess=all --property=TimeoutStartSec=8s
+      /usr/local/libexec/openflux-panel-update "${words[2]}") ;;
   '2 l3 status' | '2 l3 prepare')
     command=(/usr/local/sbin/openflux-panel-l3 "${words[1]}") ;;
 esac

@@ -124,6 +124,13 @@ export function createApi(panel: Panel) {
     version: () => panelVersion(),
     'panel-updates': () => panelUpdates.status(),
     'panel-update-settings': (_owner: string, enabled: boolean) => panelUpdates.configure(enabled),
+    'panel-update-install': async (owner: string, password: string, ip: string, version: string) => {
+      await auth.confirmPassword(owner, password, ip);
+      if (!auth.validOwner(owner)) throw new ApiError(401, 'login_required', 'Нужно войти');
+      if (jobs.pending('queued').length || jobs.pending('running').length)
+        throw new ApiError(409, 'jobs_running', 'Дождитесь завершения заданий и повторите');
+      return panelUpdates.install(version);
+    },
     'panel-update-check': () => panelUpdates.checkNow(),
     metrics: () => metrics.snapshot(),
     setup: () => setup.status(),

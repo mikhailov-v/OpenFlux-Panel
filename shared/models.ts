@@ -210,8 +210,14 @@ export interface EngineStatus {
   sources: Record<string, string>;
   architecture: string;
 }
+export interface PanelInstallation {
+  version: string;
+  stage: 'downloading' | 'installing' | 'done' | 'failed';
+}
 /** The daily look for a newer panel version. */
 export interface PanelUpdateStatus {
+  can_install?: boolean;
+  installation?: PanelInstallation;
   enabled: boolean;
   /** The running panel's version. */
   current: string;

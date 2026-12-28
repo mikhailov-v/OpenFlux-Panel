@@ -50,6 +50,30 @@ export function authRoutes(app: PanelApp, { call, backend, secure }: RouteContex
     },
   );
 
+  app.post<{ Body: { password: string; version: string } }>(
+    '/api/panel/updates/install',
+    {
+      schema: {
+        body: object({
+          password,
+          version: { type: 'string', pattern: '^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$', maxLength: 14 },
+        }),
+      },
+    },
+    async (request, reply) => {
+      checkPasswordBytes(request.body.password);
+      const result = await call(
+        request,
+        'panel-update-install',
+        request.body.password,
+        request.ip,
+        request.body.version,
+      );
+      request.log.info({ event: 'panel_update_started', version: result.version }, 'panel update started');
+      return reply.code(202).send(result);
+    },
+  );
+
   app.get('/api/version', async (request) => call(request, 'version'));
 
   app.post<{ Body: { password: string } }>(

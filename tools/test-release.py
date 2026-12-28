@@ -11,7 +11,7 @@ import unittest
 
 FILES = ['release/openflux-panel.tar.gz', 'release/BUILD.json', 'installer/install-release.sh',
          'installer/install.sh', 'installer/node-launcher', 'installer/panel-ctl', 'installer/l3-ctl',
-         'installer/root-helper', 'installer/max-browser', 'installer/engine-builder']
+         'installer/root-helper', 'installer/max-browser', 'installer/engine-builder', 'installer/panel-update']
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
@@ -39,6 +39,31 @@ class ReleaseTests(unittest.TestCase):
         result = subprocess.run([self.root/FILES[2], *(args or ['--check'])], capture_output=True, text=True)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         self.assertNotEqual(result.returncode, 99, 'Must never invoke installer during --check')
+
+    def test_update_worker(self):
+        # Exercise the actual worker with a local release and no system writes.
+        worker = Path('installer/panel-update').read_text().replace('@VERSION@', '0.1.5')
+        state = self.root/'update-state'
+        worker = worker.replace('/run/openflux-panel-update', str(state))
+        fake = self.root/'install.sh'
+        fake.write_text('test "$1" = --update && test "$2" = 0.1.6 || exit 1\ntouch "$FIXTURE/installed"\n')
+        checksum = self.root/'install.sh.sha256'
+        checksum.write_text(hashlib.sha256(fake.read_bytes()).hexdigest())
+        mock = 'curl() { cp "$FIXTURE/$(basename "${!#}")" .; }\n'
+        def run(version):
+            return subprocess.run(['bash', '-c', mock + worker, 'worker', version],
+                                  env={'FIXTURE': str(self.root)}, capture_output=True)
+        self.assertNotEqual(run('0.1.5').returncode, 0)
+        self.assertNotEqual(run('0.1.4').returncode, 0)
+        self.assertNotEqual(run('../../test').returncode, 0)
+        self.assertFalse((self.root/'installed').exists())
+        self.assertEqual(run('0.1.6').returncode, 0)
+        self.assertEqual(state.read_text(), '0.1.6 done\n')
+        (self.root/'installed').unlink()
+        checksum.write_text('0'*64)
+        self.assertNotEqual(run('0.1.6').returncode, 0)
+        self.assertEqual(state.read_text(), '0.1.6 failed\n')
+        self.assertFalse((self.root/'installed').exists())
 
     def test_browser_dependencies(self):
         source = Path('installer/install.sh').read_text()
@@ -84,6 +109,37 @@ apt-get() { echo "$DEBIAN_FRONTEND $*"; }
         with tempfile.TemporaryDirectory() as isolated:
             subprocess.run(['bash', '-s', '--', '--check'], input=script, cwd=isolated,
                            capture_output=True, check=True)
+
+    def test_unattended_update_keeps_address_and_checks_version(self):
+        manifest = b'{\n  "version": "0.1.6",\n  "private": true\n}\n'
+        with tarfile.open(self.root/FILES[0], 'w:gz') as archive:
+            for name, data in [('package.json', manifest), ('BUILD.json', (self.root/FILES[1]).read_bytes())]:
+                entry = tarfile.TarInfo(name)
+                entry.size = len(data)
+                archive.addfile(entry, io.BytesIO(data))
+        # Only the disposable fake installer runs. Capture the options it would receive.
+        install = self.root/'installer/install.sh'
+        install.write_text('#!/bin/bash\necho "$OPENFLUX_BACKUP $*" > "$FIXTURE/call"\n')
+        install.chmod(0o755)
+        wrapper = self.root/'installer/install-release.sh'
+        wrapper.write_text(wrapper.read_text().replace('$EUID == 0', '1 == 1'))
+        self.sums()
+        script = self.standalone().decode().replace('EUID == 0', '1 == 1').replace('/etc/', str(self.root)+'/etc/')
+        (self.root/'etc/systemd/system').mkdir(parents=True)
+        (self.root/'etc/openflux-panel.conf').write_text('/var/lib/openflux-panel\nopenflux\n')
+        (self.root/'etc/systemd/system/openflux-panel.service').write_text(
+            'Environment=PANEL_HOST=192.168.1.2\nEnvironment=PANEL_PORT=8080\n'
+            'Environment=PANEL_ORIGIN=http://192.168.1.2:8080\n')
+        def run(version):
+            return subprocess.run(['bash','-s','--','--update',version], input=script, text=True,
+                                  env={'FIXTURE':str(self.root)}, capture_output=True)
+        self.assertNotEqual(run('0.1.7').returncode, 0)
+        self.assertFalse((self.root/'call').exists())
+        result = run('0.1.6')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        call = (self.root/'call').read_text()
+        self.assertTrue(call.startswith('yes --bundle '))
+        self.assertTrue(call.endswith('--listen 192.168.1.2 --port 8080 --origin http://192.168.1.2:8080\n'))
 
     def test_standalone_corruption(self):
         script = bytearray(self.standalone())

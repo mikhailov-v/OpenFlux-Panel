@@ -57,21 +57,14 @@ configure_password() {
   printf '%s\n' "$password" | runuser -u openflux -- "$node" "$root/app/current/dist/server/password-cli.js" "$root"
 }
 
-# Keep a snapshot even when the new service passes the built-in rollback checks.
-backup_data() (
-  set -e
-  umask 077
-  local archive
-  archive=$(mktemp /root/openflux-data-XXXXXXXX.tgz)
-  trap 'systemctl start openflux-panel.service' EXIT
-  systemctl stop openflux-panel.service
-  tar -C "$root" -czf "$archive" data
-  echo "Резервная копия: $archive"
-)
-
 main() {
   local expected=$1
   shift
+  local target=
+  if [[ $# == 2 && $1 == --update && $2 =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]]; then
+    target=$2
+    shift 2
+  fi
   [[ $# == 0 || ( $# == 1 && $1 == --check ) ]] || fail 'Использование: bash install.sh [--check]'
   work=$(mktemp -d /tmp/openflux-quick.XXXXXXXX)
   trap 'rm -rf -- "$work"' EXIT
@@ -84,7 +77,13 @@ main() {
     return
   fi
   (( EUID == 0 )) || fail 'Запустите установщик через sudo или от root.'
-  exec </dev/tty || fail 'Для установки требуется интерактивный терминал.'
+  if [[ -n $target ]]; then
+    version=$(tar -xOzf release/openflux-panel.tar.gz package.json | sed -nE 's/^  "version": "([0-9]+\.[0-9]+\.[0-9]+)",$/\1/p')
+    [[ $version == "$target" ]] || fail 'Выпуск изменился. Проверьте обновления ещё раз.'
+    [[ -f /etc/openflux-panel.conf ]] || fail 'Панель не установлена.'
+  else
+    exec </dev/tty || fail 'Для установки требуется интерактивный терминал.'
+  fi
   local root=/var/lib/openflux-panel host port origin
   export npm_config_progress=false npm_config_update_notifier=false
   local unit=/etc/systemd/system/openflux-panel.service
@@ -100,12 +99,13 @@ main() {
     if cmp -s release/BUILD.json "$root/app/current/BUILD.json"; then
       echo 'Эта версия панели уже установлена.'
     else
-      local answer
-      read -rp 'Заменить установленную сборку? Панель ненадолго остановится. [y/N] ' answer
-      [[ $answer == y || $answer == Y ]] || return 0
+      if [[ -z $target ]]; then
+        local answer
+        read -rp 'Заменить установленную сборку? Панель ненадолго остановится. [y/N] ' answer
+        [[ $answer == y || $answer == Y ]] || return 0
+      fi
       bash installer/install-release.sh --check
-      backup_data
-      bash installer/install-release.sh --listen "$host" --port "$port" --origin "$origin"
+      OPENFLUX_BACKUP=yes bash installer/install-release.sh --listen "$host" --port "$port" --origin "$origin"
     fi
   else
     [[ ! -e $root && ! -e $unit ]] || fail 'Найдены файлы предыдущей установки. Проверьте конфигурацию.'
@@ -113,7 +113,7 @@ main() {
     echo 'Устанавливаю OpenFlux Panel…'
     bash installer/install-release.sh --listen "$host" --port "$port" --origin "$origin"
   fi
-  if [[ ! -e "$root/data/password.json" ]]; then configure_password; fi
+  if [[ -z $target && ! -e "$root/data/password.json" ]]; then configure_password; fi
   echo "Адрес панели: ${origin:-http://127.0.0.1:$port}/"
   if [[ $host == 127.0.0.1 ]]; then
     echo "Для доступа с компьютера откройте туннель: ssh -N -L $port:127.0.0.1:$port USER@SERVER"
