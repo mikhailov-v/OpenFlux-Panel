@@ -2,24 +2,27 @@
  * Pages of the guide and links between them. The panel shows two folders of the documentation:
  *
  *   docs/guide/NAME.md → /guide/NAME             the guide itself, README.md is its contents
- *   docs/NAME.md       → /guide/reference/NAME   the reference
+ *   docs/NAME.md       → /guide/reference/NAME   installation and recovery, listed in REFERENCE_PAGES
  *
- * tools/guide.mjs checks the links with the same functions, so this file has no imports.
+ * Other files of docs are for developers and are not shown. tools/guide.mjs checks the links with
+ * the same functions, so this file has no imports.
  */
 const REFERENCE = 'reference/';
+/** render.ts bundles the same files. */
+export const REFERENCE_PAGES = ['install', 'recovery'];
 
 /** The Markdown file of a page, from the root of the repository. */
 export const pageFile = (page: string) =>
   page.startsWith(REFERENCE) ? `docs/${page.slice(REFERENCE.length)}.md` : `docs/guide/${page}.md`;
 
-/** The page a Markdown file is shown as; null for a file outside both folders. */
+/** The page a Markdown file is shown as; null for a file the panel does not show. */
 export function filePage(file: string): string | null {
-  const [, guide, name] = /^docs\/(guide\/)?([a-z0-9-]+|README)\.md$/.exec(file) ?? [];
-  if (!name || (!guide && name === 'README')) return null;
-  return guide ? name : REFERENCE + name;
+  const [, guide, name = ''] = /^docs\/(guide\/)?([a-z0-9-]+|README)\.md$/.exec(file) ?? [];
+  if (guide) return name;
+  return REFERENCE_PAGES.includes(name) ? REFERENCE + name : null;
 }
 
-/** The file a relative link or picture of a page points to, from the root of the repository. */
+/** The file a relative link of a page points to, from the root of the repository. */
 export const linkedFile = (page: string, path: string) =>
   decodeURIComponent(new URL(path, 'file:///' + pageFile(page)).pathname.slice(1));
 

@@ -1,6 +1,6 @@
 /**
- * The user guide inside the panel. Its pages are the Markdown files of docs/guide and the reference
- * in docs, the same ones GitHub shows; the build bundles them with their screenshots, so the guide
+ * The user guide inside the panel. Its pages are the Markdown files of docs/guide and two
+ * of docs (links.ts), the same ones GitHub shows; the build bundles them with their screenshots, so the guide
  * works without internet and describes the installed version.
  *
  * A screenshot block of a page (see tools/guide.mjs) holds tags for GitHub: both pictures side by
@@ -9,11 +9,10 @@
 import { Marked, type Tokens } from 'marked';
 import { filePage, guideHref, headingId, isExternal, linkedFile, pageFile } from './links';
 
-// development.md is for those who change the panel (tools/guide.mjs leaves it out too).
-const sources = import.meta.glob<string>(
-  ['../../../docs/guide/*.md', '../../../docs/*.md', '!../../../docs/development.md'],
-  { query: '?raw', import: 'default' },
-);
+const sources = import.meta.glob<string>(['../../../docs/guide/*.md', '../../../docs/{install,recovery}.md'], {
+  query: '?raw',
+  import: 'default',
+});
 const images = import.meta.glob<string>('../../../docs/guide/images/*/*.png', {
   query: '?url',
   import: 'default',
@@ -55,13 +54,6 @@ const markdown = (page: string) =>
         if (target === null) return text;
         const outside = isExternal(target) ? ' target="_blank" rel="noopener noreferrer"' : '';
         return `<a href="${escape(target)}"${outside}>${text}</a>`;
-      },
-      // Pictures of the reference are plain tags with a path in docs; screenshot() has set the others.
-      html({ text }: Tokens.HTML | Tokens.Tag) {
-        return text.replace(
-          /(<img [^>]*?src=")([^"]+)"/g,
-          (_, tag: string, src: string) => `${tag}${escape(images['../../../' + linkedFile(page, src)] ?? src)}"`,
-        );
       },
     },
   });

@@ -44,17 +44,12 @@ for (const width of [360, 1280])
     await expect(page).toHaveURL(/\/guide\/first-run#/);
     await expect(page.getByRole('heading', { name: 'Шаг 2. Подготовьте L3' })).toBeInViewport();
 
-    // The reference is part of the panel too, and its links lead back to the guide.
-    await page.getByRole('link', { name: 'справочнике' }).click();
-    await expect(page).toHaveURL(/\/guide\/reference\/first-run#/);
-    await expect(page.getByRole('heading', { name: '2. Режим L3' })).toBeInViewport();
+    // Installation and recovery are part of the panel too, and their links lead back to the guide.
+    await page.goto('/guide/settings');
+    await page.getByRole('link', { name: 'как это сделать' }).click();
+    await expect(page).toHaveURL(/\/guide\/reference\/install#/);
+    await expect(page.getByRole('heading', { name: 'Если забыли пароль' })).toBeInViewport();
     await expect(page.locator('.v-list-item--active')).toHaveText('Справка');
-    await page.getByRole('link', { name: 'описании нод' }).click();
-    await expect(page.getByRole('heading', { name: 'Ноды: подробно', level: 1 })).toBeVisible();
-    const phoneList = page.getByRole('img', { name: 'Список нод на телефоне' });
-    await phoneList.scrollIntoViewIfNeeded();
-    await expect.poll(() => phoneList.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(780);
-    await page.goto('/guide/reference/install');
     await expect(page.locator('.guide-content pre').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.locator('.guide-content').getByRole('link', { name: 'первый запуск' }).click();
@@ -66,7 +61,7 @@ for (const width of [360, 1280])
     await page.goto('/guide/start');
     await page.getByRole('link', { name: 'Первый запуск' }).last().click();
     await expect(page).toHaveURL(/\/guide\/first-run$/);
-    for (const missing of ['/guide/missing', '/guide/reference/missing', '/guide/reference/development']) {
+    for (const missing of ['/guide/missing', '/guide/reference/missing', '/guide/reference/nodes']) {
       await page.goto(missing);
       await expect(page.getByRole('heading', { name: 'Страница справки не найдена' })).toBeVisible();
     }
@@ -81,7 +76,7 @@ test('every page of the guide shows its pictures and does not lead to the docume
   const contents = page.locator('.guide-content a[href^="/guide/"]');
   await expect(contents.first()).toBeVisible();
   const pages = await contents.evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!))]);
-  expect(pages.filter((path) => path.startsWith('/guide/reference/'))).toHaveLength(5);
+  expect(pages.filter((path) => path.startsWith('/guide/reference/'))).toHaveLength(2);
   for (const path of ['/guide', ...pages]) {
     await page.goto(path);
     await expect(page.locator('.guide-content h1')).toBeVisible();
