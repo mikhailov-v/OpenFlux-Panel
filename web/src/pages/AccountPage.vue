@@ -3,8 +3,8 @@ import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AccountSummary } from '../../../shared/models';
 import { useDialogs, usePageData, useSession } from '../state';
-import AccountAction from '../components/AccountAction.vue';
 import AccountDialog from '../components/AccountDialog.vue';
+import HintButton from '../components/HintButton.vue';
 import YandexPanel from '../components/YandexPanel.vue';
 
 const route = useRoute(),
@@ -82,14 +82,18 @@ async function saved() {
             @click="dialog = { kind: account.provider, account }"
             >Настроить {{ service }}</v-btn
           >
-          <AccountAction
+          <HintButton
             v-if="account.provider !== 'yandex' && account.configured"
+            variant="text"
+            color="error"
             :label="'Выйти из ' + service"
             :hint="actionHint('выйти')"
             @click="dialog = { kind: 'logout', account }"
           />
           <v-btn variant="tonal" @click="dialog = { kind: 'rename', account }">Переименовать</v-btn>
-          <AccountAction
+          <HintButton
+            variant="text"
+            color="error"
             label="Удалить аккаунт"
             :hint="actionHint('удалить аккаунт')"
             @click="dialog = { kind: 'delete', account }"

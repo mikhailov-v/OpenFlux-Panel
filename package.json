@@ -11,6 +11,7 @@
     "build": "npm run check && tsc && vite build && node tools/notices.mjs && node tools/compress-web.mjs",
     "test": "tsc && PANEL_LOG_LEVEL=silent node --test dist/server/tests/*.test.js",
     "test:ui": "playwright test",
+    "dev": "node tools/dev.mjs",
     "start": "node dist/server/main.js",
     "engine": "node dist/server/engine-cli.js",
     "password": "node dist/server/password-cli.js",

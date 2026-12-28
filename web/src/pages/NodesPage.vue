@@ -5,13 +5,14 @@ import { useRoute, useRouter } from 'vue-router';
 import { useDisplay } from 'vuetify';
 import { nodeFilters, parseNodeListQuery, nodeListParams, type NodeListQuery } from '../../../shared/node-list';
 import NodeStatus from '../components/NodeStatus.vue';
+import HintButton from '../components/HintButton.vue';
 import IconHint from '../components/IconHint.vue';
 import IconAction from '../components/IconAction.vue';
 import { mdiEyeOutline, mdiQrcode, mdiRestore, mdiPower, mdiPowerOff, mdiHelpCircleOutline } from '@mdi/js';
 import type { ManagedNode } from '../../../shared/models';
 import { useActions, useDialogs, usePageData } from '../state';
 import { describeCheck } from '../utils/node-check';
-const { nodes, jobs, nodeTable, loading, error, refresh } = usePageData();
+const { nodes, jobs, nodeTable, loading, error, refresh, engine, engineReady } = usePageData();
 const { createNode } = useDialogs();
 const { actionBusy, action, showProfile } = useActions();
 const route = useRoute(),
@@ -102,6 +103,8 @@ function autostart(node: ManagedNode) {
     ? { label: 'Автозапуск включён', icon: mdiPower, color: 'success' }
     : { label: 'Автозапуск выключен', icon: mdiPowerOff, color: 'secondary' };
 }
+// Until the answer about the engine the button is disabled without a reason.
+const noEngine = computed(() => !!engine.value && !engineReady.value);
 // count is the number of nodes before filters; until the first answer the table stays visible.
 const hasNodes = computed(() => (nodeTable.value?.count ?? 1) > 0);
 const onlyDeleted = computed(() => !!nodeTable.value?.count && nodeTable.value.count === nodeTable.value.deleted);
@@ -137,14 +140,24 @@ const busyNodes = computed(
   <section id="node-list" tabindex="-1" aria-label="Список нод">
     <div class="d-flex justify-end flex-wrap ga-3 mb-4">
       <div class="d-flex ga-2 flex-wrap">
-        <v-btn color="primary" @click="createNode">Добавить ноду</v-btn
-        ><v-btn variant="text" :disabled="loading" @click="refresh">Обновить</v-btn>
+        <HintButton
+          label="Добавить ноду"
+          color="primary"
+          :hint="noEngine ? 'Сначала установите движок OpenFlux на странице «Устройство».' : ''"
+          :disabled="!engineReady"
+          @click="createNode"
+        />
+        <v-btn variant="text" :disabled="loading" @click="refresh">Обновить</v-btn>
       </div>
     </div>
     <v-card v-if="!hasNodes" class="pa-5" tag="section" aria-labelledby="no-nodes-title">
       <h2 id="no-nodes-title" class="section-title mb-1">Нод пока нет</h2>
       <p class="text-body-2 text-medium-emphasis">
-        Что нужно сделать перед созданием первой ноды, показано на странице
+        {{
+          noEngine
+            ? 'Чтобы добавить ноду, сначала установите движок OpenFlux на странице'
+            : 'Что нужно сделать перед созданием первой ноды, показано на странице'
+        }}
         <router-link to="/device">«Устройство»</router-link>.
       </p>
     </v-card>

@@ -115,6 +115,13 @@ html,
   border-color: #b56b77 !important;
   color: #f7d9dd !important;
 }
+/* By default the light overlay makes a disabled filled button brighter than an enabled one. */
+.v-btn.v-btn--disabled.v-btn--variant-flat {
+  opacity: 0.45;
+}
+.v-btn.v-btn--disabled.v-btn--variant-flat > .v-btn__overlay {
+  opacity: 0;
+}
 .v-btn--variant-text {
   background: #232429;
   border-color: #414248;

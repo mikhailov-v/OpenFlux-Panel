@@ -35,6 +35,8 @@ bash <(wget -O- https://raw.githubusercontent.com/mikhailov-v/OpenFlux-Panel/mai
 
 [Руководство со скриншотами](docs/guide/README.md) · [Установка и обновление](docs/install.md) · [Восстановление из копии](docs/recovery.md) · [Решение проблем](docs/guide/troubleshooting.md)
 
+Для разработчиков: [локальный запуск, тесты и проверки](docs/development.md).
+
 ## Лицензия
 
 Собственный код OpenFlux Panel распространяется по [лицензии MIT](LICENSE). Движок OpenFlux устанавливается отдельно и работает в собственном процессе. В дистрибутив панели он не входит.

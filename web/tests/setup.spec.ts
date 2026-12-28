@@ -49,8 +49,9 @@ test('first launch uses device and nodes pages to prepare L3 and create a first 
   const checklist = page.getByRole('region', { name: 'Первый запуск' });
   // Without nodes there is nothing to filter: the node list only leads to the checklist.
   const empty = page.getByRole('region', { name: 'Нод пока нет' });
-  await expect(empty).toBeVisible();
+  await expect(empty).toContainText('сначала установите движок OpenFlux');
   await expect(checklist).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Добавить ноду', exact: true })).toBeDisabled();
   await expect(page.getByRole('region', { name: 'Фильтры нод' })).toHaveCount(0);
   await empty.getByRole('link', { name: '«Устройство»' }).click();
   await expect(page).toHaveURL(/\/device$/);
@@ -120,9 +121,11 @@ test('nodes without an installed engine or only in the trash do not bring the fi
   await expect(page.locator('[data-node-id]')).toHaveCount(1);
   await expect(page.getByText('Нод пока нет')).toHaveCount(0);
   await expect(checklist).toHaveCount(0);
-  // Without an engine the way to a new node starts on the device page.
-  await page.getByRole('button', { name: 'Добавить ноду', exact: true }).click();
-  await expect(page).toHaveURL(/\/device$/);
+  // Without an engine a node cannot be created; the disabled button says what to do first.
+  await expect(page.getByRole('button', { name: 'Добавить ноду', exact: true })).toBeDisabled();
+  await page.getByRole('group', { name: 'Добавить ноду', exact: true }).focus();
+  await expect(page.getByRole('tooltip').getByText(/Сначала установите движок OpenFlux/)).toBeVisible();
+  await page.goto('/device');
   await expect(page.getByText('Больше не поддерживается, а на ней остались ноды (1).', { exact: false })).toBeVisible();
   await expect(checklist).toHaveCount(0);
   lifecycle = 'deleted';
