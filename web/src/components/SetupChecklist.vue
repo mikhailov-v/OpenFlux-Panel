@@ -1,17 +1,33 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick } from 'vue';
+import { useRouter } from 'vue-router';
 import { mdiCheckCircle, mdiCircleOutline } from '@mdi/js';
 import { useDialogs, usePageData } from '../state';
 import { installedVersions } from '../utils/engine';
 
 const { engine, engineReady, l3, accounts } = usePageData();
 const { createNode } = useDialogs();
+const router = useRouter();
+
+/** The controls of the first two steps are further down this page. */
+function show(id: string) {
+  const heading = document.getElementById(id);
+  heading?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  heading?.focus({ preventScroll: true });
+}
+/** The editor opens over the node list, where the new node will appear. */
+async function addNode() {
+  await router.push('/nodes');
+  // Navigation closes open dialogs: let that happen first.
+  await nextTick();
+  createNode();
+}
 
 interface Step {
   title: string;
   done: boolean;
   description: string;
-  action?: { label: string; to?: string; run?: () => void; disabled?: boolean };
+  action: { label: string; to?: string; run?: () => void; primary?: boolean; disabled?: boolean };
   /** Shown next to the title of a step that is not required. */
   note?: string;
 }
@@ -22,8 +38,8 @@ const steps = computed<Step[]>(() => [
     done: engineReady.value,
     description: engineReady.value
       ? `Установлено: OpenFlux ${installedVersions(engine.value).join(', ')}.`
-      : 'На странице «Устройство» установите движок.',
-    action: engineReady.value ? undefined : { label: 'Открыть «Устройство»', to: '/device' },
+      : 'Программа, на которой работают ноды. Без неё создать ноду нельзя.',
+    action: { label: 'Перейти к движку', run: () => show('device-engine') },
   },
   {
     title: 'Подготовьте L3',
@@ -31,7 +47,7 @@ const steps = computed<Step[]>(() => [
     description: l3.value?.ready
       ? 'Ноды могут работать в основном режиме L3.'
       : 'L3 — основной режим: весь трафик телефона идёт через плату. Без него ноды работают только в режиме L4.',
-    action: l3.value?.ready ? undefined : { label: 'Открыть «Устройство»', to: '/device' },
+    action: { label: 'Перейти к L3', run: () => show('device-l3') },
     note: 'рекомендуется',
   },
   {
@@ -48,7 +64,7 @@ const steps = computed<Step[]>(() => [
     description: engineReady.value
       ? 'Выберите сервис, режим и ссылку. После создания на странице ноды будет QR-профиль для телефона.'
       : 'Станет доступно после установки движка.',
-    action: { label: 'Добавить ноду', run: createNode, disabled: !engineReady.value },
+    action: { label: 'Добавить ноду', run: () => void addNode(), primary: true, disabled: !engineReady.value },
   },
 ]);
 </script>
@@ -75,10 +91,10 @@ const steps = computed<Step[]>(() => [
           </h3>
           <p class="text-body-2 mt-1">{{ step.description }}</p>
           <v-btn
-            v-if="step.action && !step.done"
+            v-if="!step.done"
             class="mt-2"
-            :variant="step.action.run ? 'flat' : 'tonal'"
-            :color="step.action.run ? 'primary' : undefined"
+            :variant="step.action.primary ? 'flat' : 'tonal'"
+            :color="step.action.primary ? 'primary' : undefined"
             :to="step.action.to"
             :disabled="step.action.disabled"
             @click="step.action.run?.()"

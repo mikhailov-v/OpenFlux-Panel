@@ -19,7 +19,7 @@ test('mobile preview: empty registry, two instances, error and retry', async ({ 
   await expect(page.getByRole('heading', { name: 'OpenFlux Panel', exact: true })).toBeVisible();
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Первый запуск', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
   await expect(page).toHaveTitle('Ноды — OpenFlux Panel');
   await expect(page.locator('.v-application.v-theme--dark')).toBeVisible();
   let failed = false;
@@ -56,7 +56,7 @@ test('a delayed response from the previous session cannot restore its jobs after
   await page.goto('/');
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Первый запуск', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
   let release!: () => void, started!: () => void, finished!: () => void;
   const blocked = new Promise<void>((resolve) => {
     release = resolve;
@@ -86,7 +86,7 @@ test('a delayed response from the previous session cannot restore its jobs after
   await page.getByRole('button', { name: 'Выйти', exact: true }).click();
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Первый запуск', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
   release();
   await completed;
   await expect(page.getByRole('heading', { name: 'Задания', exact: true })).toHaveCount(0);
@@ -130,7 +130,7 @@ test('settings download a backup after the password and show the panel version',
   await page.goto('/');
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Первый запуск', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
   await page.goto('/settings');
   await expect(page.getByTestId('panel-version')).toHaveText(/^Версия \d+\.\d+\.\d+[\w.-]*(, сборка [0-9a-f]{7})?\.$/);
   for (const [label, expected] of [
@@ -181,7 +181,7 @@ test('settings show a newer panel version, check on demand and turn the daily ch
   await page.goto('/');
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Первый запуск', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
   await page.goto('/settings');
   const about = page.getByRole('region', { name: 'О панели' });
   const alert = about.getByRole('alert').filter({ hasText: 'Доступна версия 0.4.0' });
@@ -224,7 +224,7 @@ test('panel installation requires confirmation and reconnects after restart', as
   await page.goto('/');
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Первый запуск', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
   await page.goto('/settings');
   const about = page.getByRole('region', { name: 'О панели' });
   const start = about.getByRole('button', { name: 'Обновить панель' });

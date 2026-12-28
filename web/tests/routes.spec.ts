@@ -70,7 +70,7 @@ for (const width of [360, 1280])
     await page.reload();
     await expect(page.getByRole('cell', { name: 'test', exact: true })).toBeVisible();
     await go(page, 'Устройство');
-    await expect(page.getByRole('heading', { name: 'Движок OpenFlux' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Движок OpenFlux', exact: true })).toBeVisible();
     await go(page, 'Настройки');
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByRole('heading', { name: 'Пароль панели' })).toBeVisible();

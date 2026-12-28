@@ -82,7 +82,7 @@ const shots: Shot[] = [
   {
     name: 'setup-checklist',
     state: freshPanel,
-    url: '/nodes',
+    url: '/device',
     ready: (page) => page.getByRole('heading', { name: 'Первый запуск' }),
     clip: (page) => page.locator('section[aria-labelledby="setup-title"]'),
   },
@@ -91,7 +91,7 @@ const shots: Shot[] = [
     state: freshPanel,
     url: '/device',
     ready: (page) => button(page, 'Установить OpenFlux v0.18.0'),
-    scroll: (page) => page.getByRole('heading', { name: 'Движок OpenFlux' }),
+    scroll: (page) => page.getByRole('heading', { name: 'Движок OpenFlux', exact: true }),
     mark: (page) => button(page, 'Установить OpenFlux v0.18.0'),
   },
   {
@@ -254,7 +254,7 @@ const shots: Shot[] = [
   {
     name: 'device',
     url: '/device',
-    ready: (page) => page.getByRole('heading', { name: 'Движок OpenFlux' }),
+    ready: (page) => page.getByRole('heading', { name: 'Движок OpenFlux', exact: true }),
   },
   {
     name: 'watchdog',

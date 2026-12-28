@@ -10,6 +10,7 @@ test.beforeEach(async ({ page }) => {
   );
   await page.route(nodeListUrl, (r) => nodeListReply(r, []));
   await page.route(jobsUrl, (r) => jobReply(r, []));
+  await page.route('**/api/watchdog', (r) => r.fulfill({ json: { enabled: true, nodes: {} } }));
 });
 
 for (const width of [360, 1280])
@@ -17,7 +18,7 @@ for (const width of [360, 1280])
     await page.setViewportSize({ width, height: 800 });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('/nodes');
+    await page.goto('/device');
     // The first-run checklist leads to the guide.
     await page.getByRole('link', { name: 'справке' }).click();
     await expect(page).toHaveURL(/\/guide\/first-run$/);

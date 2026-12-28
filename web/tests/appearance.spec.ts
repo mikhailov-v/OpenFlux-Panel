@@ -99,7 +99,7 @@ test('100 nodes, search beyond first page, empty and failed lists', async ({ pag
   await expect(page.locator('[data-node-id]')).toHaveCount(25);
   await page.route(nodeListUrl, (r) => nodeListReply(r, []));
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Первый запуск', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
   await page.route(nodeListUrl, (r) => r.fulfill({ status: 503, json: { error: 'unavailable' } }));
   await page.reload();
   await expect(page.getByRole('alert')).toBeVisible();

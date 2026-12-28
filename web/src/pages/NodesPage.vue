@@ -11,8 +11,7 @@ import { mdiEyeOutline, mdiQrcode, mdiRestore, mdiPower, mdiPowerOff, mdiHelpCir
 import type { ManagedNode } from '../../../shared/models';
 import { useActions, useDialogs, usePageData } from '../state';
 import { describeCheck } from '../utils/node-check';
-import SetupChecklist from '../components/SetupChecklist.vue';
-const { nodes, jobs, nodeTable, loading, error, refresh, engine, engineReady } = usePageData();
+const { nodes, jobs, nodeTable, loading, error, refresh } = usePageData();
 const { createNode } = useDialogs();
 const { actionBusy, action, showProfile } = useActions();
 const route = useRoute(),
@@ -105,8 +104,7 @@ function autostart(node: ManagedNode) {
 }
 // count is the number of nodes before filters; until the first answer the table stays visible.
 const hasNodes = computed(() => (nodeTable.value?.count ?? 1) > 0);
-const presentNodes = computed(() => (nodeTable.value ? nodeTable.value.count - nodeTable.value.deleted : 1));
-const setupVisible = computed(() => !!engine.value && (!engineReady.value || presentNodes.value === 0));
+const onlyDeleted = computed(() => !!nodeTable.value?.count && nodeTable.value.count === nodeTable.value.deleted);
 // The option with deleted nodes alone shows how many there are.
 const deletionChoices = computed(() =>
   choices('deletion').map((c) =>
@@ -125,7 +123,11 @@ const filtered = computed(
   () => !!query.value.q || query.value.status !== 'all' || query.value.transport !== 'all' || hiddenActive.value > 0,
 );
 const emptyMessage = computed(() =>
-  error.value ? 'Список недоступен. Повторите обновление.' : 'По этим фильтрам нод нет.',
+  error.value
+    ? 'Список недоступен. Повторите обновление.'
+    : onlyDeleted.value && !filtered.value
+      ? 'Нод пока нет. Удалённые можно показать в фильтре «Удалённые ноды».'
+      : 'По этим фильтрам нод нет.',
 );
 const busyNodes = computed(
   () => new Set(jobs.value.filter((job) => ['queued', 'running'].includes(job.state)).map((job) => job.node_id)),
@@ -135,11 +137,17 @@ const busyNodes = computed(
   <section id="node-list" tabindex="-1" aria-label="Список нод">
     <div class="d-flex justify-end flex-wrap ga-3 mb-4">
       <div class="d-flex ga-2 flex-wrap">
-        <v-btn v-if="!setupVisible" color="primary" @click="createNode">Добавить ноду</v-btn
+        <v-btn color="primary" @click="createNode">Добавить ноду</v-btn
         ><v-btn variant="text" :disabled="loading" @click="refresh">Обновить</v-btn>
       </div>
     </div>
-    <SetupChecklist v-if="setupVisible" />
+    <v-card v-if="!hasNodes" class="pa-5" tag="section" aria-labelledby="no-nodes-title">
+      <h2 id="no-nodes-title" class="section-title mb-1">Нод пока нет</h2>
+      <p class="text-body-2 text-medium-emphasis">
+        Что нужно сделать перед созданием первой ноды, показано на странице
+        <router-link to="/device">«Устройство»</router-link>.
+      </p>
+    </v-card>
     <v-card v-if="hasNodes" class="pa-4 mb-4" aria-label="Фильтры нод">
       <v-row dense>
         <v-col cols="12" md="6"

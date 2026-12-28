@@ -390,8 +390,13 @@ a {
   outline: 3px solid rgb(var(--v-theme-primary));
   outline-offset: 3px;
 }
-h1[tabindex='-1']:focus {
+h1[tabindex='-1']:focus,
+.section-title[tabindex='-1']:focus {
   outline: none;
+}
+/* Leaves room for the fixed header when a block of the page is scrolled to. */
+.section-title[tabindex='-1'] {
+  scroll-margin-top: 80px;
 }
 @media (max-width: 599px) {
   .panel-container {
