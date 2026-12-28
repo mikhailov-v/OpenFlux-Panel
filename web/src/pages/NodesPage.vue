@@ -152,13 +152,14 @@ const busyNodes = computed(
     </div>
     <v-card v-if="!hasNodes" class="pa-5" tag="section" aria-labelledby="no-nodes-title">
       <h2 id="no-nodes-title" class="section-title mb-1">Нод пока нет</h2>
-      <p class="text-body-2 text-medium-emphasis">
-        {{
-          noEngine
-            ? 'Чтобы добавить ноду, сначала установите движок OpenFlux на странице'
-            : 'Что нужно сделать перед созданием первой ноды, показано на странице'
-        }}
-        <router-link to="/device">«Устройство»</router-link>.
+      <p v-if="noEngine" class="text-body-2 text-medium-emphasis">
+        Чтобы добавить ноду, сначала установите движок OpenFlux на странице
+        <router-link to="/device">«Устройство»</router-link>. С чего начать, описано в
+        <router-link to="/guide/first-run">справке</router-link>.
+      </p>
+      <p v-else class="text-body-2 text-medium-emphasis">
+        Нажмите «Добавить ноду». Как её настроить, описано в
+        <router-link to="/guide/create-node">справке</router-link>.
       </p>
     </v-card>
     <v-card v-if="hasNodes" class="pa-4 mb-4" aria-label="Фильтры нод">

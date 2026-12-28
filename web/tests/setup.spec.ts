@@ -46,29 +46,14 @@ test('first launch uses device and nodes pages to prepare L3 and create a first 
     return r.fulfill({ status: 202, json: job });
   });
   await page.goto('/nodes');
-  const checklist = page.getByRole('region', { name: 'Первый запуск' });
-  // Without nodes there is nothing to filter: the node list only leads to the checklist.
+  // Without nodes there is nothing to filter: the node list says what to do first.
   const empty = page.getByRole('region', { name: 'Нод пока нет' });
   await expect(empty).toContainText('сначала установите движок OpenFlux');
-  await expect(checklist).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Добавить ноду', exact: true })).toBeDisabled();
   await expect(page.getByRole('region', { name: 'Фильтры нод' })).toHaveCount(0);
   await empty.getByRole('link', { name: '«Устройство»' }).click();
   await expect(page).toHaveURL(/\/device$/);
   await expect(page.getByRole('heading', { name: 'Устройство', exact: true })).toBeFocused();
-  await expect(checklist.getByRole('heading', { level: 3 })).toHaveText([
-    '1. Установите движок OpenFlux',
-    '2. Подготовьте L3 — рекомендуется',
-    '3. Подключите аккаунт — по желанию',
-    '4. Добавьте первую ноду',
-  ]);
-  await expect(checklist.getByRole('button', { name: 'Добавить ноду', exact: true })).toBeDisabled();
-  // The controls of the first two steps are on the same page.
-  await checklist.getByRole('button', { name: 'Перейти к L3', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Режим L3', exact: true })).toBeFocused();
-  await expect(page.getByRole('heading', { name: 'Режим L3', exact: true })).toBeInViewport();
-  await checklist.getByRole('button', { name: 'Перейти к движку', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Движок OpenFlux', exact: true })).toBeInViewport();
   await expect(page.getByRole('link', { name: 'OpenFluxTeam/OpenFlux', exact: true })).toHaveAttribute(
     'href',
     'https://github.com/OpenFluxTeam/OpenFlux',
@@ -81,13 +66,9 @@ test('first launch uses device and nodes pages to prepare L3 and create a first 
   await expect(page.getByText('L3 готов', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText('L3 готов', { exact: true })).toBeVisible();
-  await expect(checklist.getByRole('heading', { level: 3 }).nth(0)).toHaveText(
-    '1. Установите движок OpenFlux — выполнено',
-  );
-  await expect(checklist.getByRole('heading', { level: 3 }).nth(1)).toHaveText('2. Подготовьте L3 — выполнено');
-  await checklist.getByRole('button', { name: 'Добавить ноду', exact: true }).click();
-  // The editor opens over the node list, where the new node will appear.
-  await expect(page).toHaveURL(/\/nodes$/);
+  await page.goto('/nodes');
+  await expect(empty).toContainText('Нажмите «Добавить ноду»');
+  await page.getByRole('button', { name: 'Добавить ноду', exact: true }).click();
   await page.getByLabel('Имя ноды', { exact: true }).fill('Первая');
   await page.getByLabel('Ссылка на встречу, доску или документ').fill('https://telemost.yandex.ru/j/12345678901234');
   // With one installed version there is nothing to choose.
@@ -99,9 +80,7 @@ test('first launch uses device and nodes pages to prepare L3 and create a first 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
-test('nodes without an installed engine or only in the trash do not bring the first-run checklist back', async ({
-  page,
-}) => {
+test('a node cannot be added without an installed engine; nodes only in the trash are mentioned', async ({ page }) => {
   const node = { id: 'a'.repeat(32), name: 'Дом', transport: 'telemost', engine_version: 'v0.17.0' };
   let lifecycle: 'ready' | 'deleted' = 'ready';
   await page.route('**/api/session', (r) =>
@@ -116,18 +95,15 @@ test('nodes without an installed engine or only in the trash do not bring the fi
   await page.route('**/api/engines', (r) => r.fulfill({ json: { ...readyEngine, installed: [] } }));
   await page.route('**/api/setup', (r) => r.fulfill({ json: readyL3 }));
   await page.route('**/api/jobs', (r) => r.fulfill({ json: { jobs: [] } }));
-  const checklist = page.getByRole('region', { name: 'Первый запуск' });
   await page.goto('/nodes');
   await expect(page.locator('[data-node-id]')).toHaveCount(1);
   await expect(page.getByText('Нод пока нет')).toHaveCount(0);
-  await expect(checklist).toHaveCount(0);
   // Without an engine a node cannot be created; the disabled button says what to do first.
   await expect(page.getByRole('button', { name: 'Добавить ноду', exact: true })).toBeDisabled();
   await page.getByRole('group', { name: 'Добавить ноду', exact: true }).focus();
   await expect(page.getByRole('tooltip').getByText(/Сначала установите движок OpenFlux/)).toBeVisible();
   await page.goto('/device');
   await expect(page.getByText('Больше не поддерживается, а на ней остались ноды (1).', { exact: false })).toBeVisible();
-  await expect(checklist).toHaveCount(0);
   lifecycle = 'deleted';
   await page.goto('/nodes');
   await expect(page.getByRole('status').filter({ hasText: 'Нод пока нет. Удалённые можно показать' })).toBeVisible();

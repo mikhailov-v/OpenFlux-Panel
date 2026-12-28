@@ -80,11 +80,11 @@ const shots: Shot[] = [
   },
   // Первый запуск
   {
-    name: 'setup-checklist',
+    name: 'nodes-empty',
     state: freshPanel,
-    url: '/device',
-    ready: (page) => page.getByRole('heading', { name: 'Первый запуск' }),
-    clip: (page) => page.locator('section[aria-labelledby="setup-title"]'),
+    url: '/nodes',
+    ready: (page) => page.getByRole('heading', { name: 'Нод пока нет' }),
+    mark: (page) => page.getByRole('link', { name: '«Устройство»' }),
   },
   {
     name: 'engine-install',

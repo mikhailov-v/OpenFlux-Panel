@@ -111,7 +111,7 @@ onUnmounted(() => {
     <p v-if="error" role="alert" class="text-error mb-4">{{ error }}</p>
     <v-btn class="mb-4" variant="text" :loading="checking" @click="load">Проверить устройство</v-btn>
     <v-card class="pa-5 mb-4">
-      <h3 id="device-engine" tabindex="-1" class="section-title mb-3">Движок OpenFlux</h3>
+      <h3 class="section-title mb-3">Движок OpenFlux</h3>
       <p class="text-body-2 mb-4">
         Программа, на которой работают ноды. Панель проверяет контрольную сумму стабильного выпуска.
         <template v-if="engine && engine.supported.length > 1"
@@ -240,7 +240,7 @@ onUnmounted(() => {
       <p v-else>Читаем установленные версии…</p>
     </v-card>
     <v-card class="pa-5">
-      <h3 id="device-l3" tabindex="-1" class="section-title mb-3">Режим L3</h3>
+      <h3 class="section-title mb-3">Режим L3</h3>
       <template v-if="l3">
         <p role="status" class="mb-3">{{ l3.ready ? 'L3 готов' : 'L3 требует подготовки' }}</p>
         <p v-if="l3.error" class="text-error mb-3">{{ l3.error }}</p>

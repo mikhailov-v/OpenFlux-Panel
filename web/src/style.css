@@ -286,30 +286,6 @@ html,
 .service-log .error span {
   color: rgb(var(--v-theme-error));
 }
-.setup-steps {
-  display: grid;
-  gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.setup-steps li {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-.setup-steps li.done .text-body-2 {
-  color: rgba(var(--v-theme-on-surface), 0.7);
-}
-.setup-step-body {
-  min-width: 0;
-}
-.setup-step-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 24px;
-}
 .node-check {
   display: flex;
   align-items: flex-start;
@@ -397,13 +373,8 @@ a {
   outline: 3px solid rgb(var(--v-theme-primary));
   outline-offset: 3px;
 }
-h1[tabindex='-1']:focus,
-.section-title[tabindex='-1']:focus {
+h1[tabindex='-1']:focus {
   outline: none;
-}
-/* Leaves room for the fixed header when a block of the page is scrolled to. */
-.section-title[tabindex='-1'] {
-  scroll-margin-top: 80px;
 }
 @media (max-width: 599px) {
   .panel-container {

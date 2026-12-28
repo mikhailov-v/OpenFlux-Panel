@@ -36,11 +36,6 @@ test('accounts read the table on the list and the plain list on an account page'
   expect(readPlan('/accounts/a1', {}, false, false)).toMatchObject({ accounts: '/api/accounts', table: undefined });
 });
 
-test('the device page reads accounts for the first-run checklist on a visit, never nodes', () => {
-  expect(readPlan('/device', {}, false, false)).toMatchObject({ accounts: '/api/accounts', nodes: undefined });
-  expect(readPlan('/device', {}, true, true)).toMatchObject({ accounts: undefined, jobs: '/api/jobs' });
-});
-
 test('settings read nothing', () => {
   expect(readPlan('/settings', {}, false, false)).toMatchObject({
     accounts: undefined,

@@ -31,15 +31,12 @@ const query = (params: Record<string, string>) => new URLSearchParams(params).to
 export function readPlan(path: string, route: LocationQuery, poll: boolean, jobsPending: boolean): ReadPlan {
   const nodePage = path === '/nodes' || path.startsWith('/nodes/');
   const accountPage = path === '/accounts' || path.startsWith('/accounts/');
-  const devicePage = path === '/device';
-  const known = nodePage || accountPage || devicePage || path === '/actions';
+  const known = nodePage || accountPage || path === '/device' || path === '/actions';
   const kind: TableKind | undefined = path === '/accounts' ? 'accounts' : path === '/actions' ? 'jobs' : undefined;
   const table = kind && { kind, query: parseListQuery(kind, route) };
   const tableParams = table ? '?' + query(listParams(table.query)) : '';
   return {
-    // The first-run checklist on the device page shows whether there is an account.
-    accounts:
-      accountPage || (devicePage && !poll) ? '/api/accounts' + (kind === 'accounts' ? tableParams : '') : undefined,
+    accounts: accountPage ? '/api/accounts' + (kind === 'accounts' ? tableParams : '') : undefined,
     jobs:
       known && (!poll || path === '/actions' || jobsPending)
         ? '/api/jobs' + (kind === 'jobs' ? tableParams : '')
