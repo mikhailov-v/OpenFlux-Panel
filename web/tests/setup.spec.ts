@@ -252,9 +252,14 @@ test('experimental update warns about permanent deletion including trash and req
     return r.fulfill({ status: 202, json: { id: 'a'.repeat(32) } });
   });
   await page.goto('/device');
+  // Whose tests failed, and that the stable version is not affected.
+  const failedTests = 'Эта экспериментальная версия не прошла тесты разработчиков OpenFlux.';
+  await expect(page.getByText(failedTests + ' Стабильной версии это не касается.')).toBeVisible();
   const update = page.getByRole('button', { name: 'Обновить ядро', exact: true });
   await update.click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(failedTests);
+  await expect(dialog).toContainText('Стабильной версии это не касается.');
   await expect(dialog).toContainText('Архив (в корзине)');
   await expect(dialog).toContainText('Проверка');
   await dialog.getByText('Отмена').click();

@@ -26,6 +26,11 @@ const active = computed(
 const confirmation = ref<ExperimentalPreview | null>(null);
 const devJob = computed(() => props.jobs.find((j) => j.kind === 'engine.experimental'));
 const devInstalled = computed(() => installedVersions(engine.value).find((v) => v.startsWith('dev-')));
+/** Why an experimental version is risky: its own tests on GitHub failed, or their result is unknown (null). */
+const untested = ({ passed }: ExperimentalPreview) =>
+  passed === null
+    ? 'Неизвестно, прошла ли эта экспериментальная версия тесты разработчиков OpenFlux.'
+    : 'Эта экспериментальная версия не прошла тесты разработчиков OpenFlux.';
 async function checkDev() {
   checking.value = true;
   error.value = '';
@@ -183,11 +188,9 @@ onUnmounted(() => {
           </p>
           <p class="text-body-2 mb-2" :class="!engine.experimental.passed ? 'text-warning' : ''">
             {{
-              engine.experimental.passed === null
-                ? 'Результат проверок GitHub неизвестен'
-                : engine.experimental.passed
-                  ? 'Проверки GitHub пройдены'
-                  : 'Проверки GitHub не пройдены'
+              engine.experimental.passed
+                ? 'Эта экспериментальная версия прошла тесты разработчиков OpenFlux.'
+                : untested(engine.experimental) + ' Стабильной версии это не касается.'
             }}
           </p>
           <p v-if="engine.experimental.version === devInstalled">Установлена последняя экспериментальная версия.</p>
@@ -208,10 +211,8 @@ onUnmounted(() => {
               Устройство соберёт {{ confirmation.version }}. На время сборки нагрузка на процессор и память вырастет.
             </p>
             <v-alert v-if="!confirmation.passed" type="warning" class="mb-3"
-              >{{
-                confirmation.passed === false ? 'Проверки GitHub не пройдены.' : 'Результат проверок GitHub неизвестен.'
-              }}
-              Возможны ошибки в работе нод.</v-alert
+              >{{ untested(confirmation) }} Ноды на ней могут работать с ошибками. Стабильной версии это не
+              касается.</v-alert
             >
             <v-alert v-if="confirmation.previous" type="error" variant="tonal">
               После успешной сборки панель удалит {{ confirmation.previous }} и все её ноды, включая корзину. Ключи и
