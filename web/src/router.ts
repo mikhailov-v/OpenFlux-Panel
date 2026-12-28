@@ -22,7 +22,11 @@ export const router = createRouter({
     { path: '/device', component: () => import('./pages/DevicePage.vue'), meta: { title: 'Устройство' } },
     { path: '/actions', component: () => import('./pages/ActionsPage.vue'), meta: { title: 'Задания' } },
     { path: '/settings', component: () => import('./pages/SettingsPage.vue'), meta: { title: 'Настройки' } },
-    { path: '/guide/:page?', component: () => import('./pages/GuidePage.vue'), meta: { title: 'Справка' } },
+    {
+      path: '/guide/:page(reference/[^/]+|[^/]+)?',
+      component: () => import('./pages/GuidePage.vue'),
+      meta: { title: 'Справка' },
+    },
     { path: '/setup', redirect: '/nodes' },
     {
       path: '/:pathMatch(.*)*',

@@ -127,6 +127,23 @@ function follow(event: MouseEvent) {
   background: var(--panel-raised);
   font-size: 0.9em;
 }
+.guide-content :deep(pre) {
+  margin: 0 0 1.2rem;
+  padding: 12px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: var(--panel-raised);
+  hyphens: none;
+}
+.guide-content :deep(pre code) {
+  padding: 0;
+  background: none;
+}
+.guide-content :deep(p > img) {
+  max-width: 100%;
+  height: auto;
+}
 .guide-content :deep(table) {
   display: block;
   max-width: 100%;

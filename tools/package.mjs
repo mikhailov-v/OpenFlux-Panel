@@ -12,7 +12,7 @@ if (process.versions.node.split('.')[0] !== node)
 execFileSync('git', ['diff', '--exit-code', 'HEAD', '--'], { stdio: 'pipe' });
 const untracked = execFileSync(
   'git',
-  ['ls-files', '--others', '--exclude-standard', '--', 'server', 'shared', 'web', 'installer', 'tools', 'docs/guide'],
+  ['ls-files', '--others', '--exclude-standard', '--', 'server', 'shared', 'web', 'installer', 'tools', 'docs'],
   { encoding: 'utf8' },
 ).trim();
 if (untracked) throw new Error('Commit build sources before packaging: ' + untracked);

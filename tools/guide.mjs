@@ -16,9 +16,15 @@
 // docs/guide/images/ui.sha256 is the hash of the interface sources the pictures were taken from.
 // Any change to them (a page, a label, a style, the scenario itself) makes --check fail until the
 // screenshots are taken again.
+//
+// The panel shows docs/guide and, as the reference, docs. Links between these pages open in the
+// panel, so --check also fails on a link to a missing page or heading, on a link to the
+// documentation on GitHub, and on a page the table of contents does not list.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Marked } from 'marked';
+import { filePage, headingId, isExternal, linkedFile, pageFile } from '../web/src/guide/links.ts';
 
 const GUIDE = 'docs/guide';
 const IMAGES = join(GUIDE, 'images');
@@ -96,6 +102,60 @@ for (const page of pages) {
   else writeFileSync(path, next);
 }
 
+/** Documents of docs that the panel does not show (web/src/guide/render.ts leaves them out too). */
+const NOT_REFERENCE = ['docs/development.md'];
+const PROJECT_DOCS = /^https?:\/\/(github\.com|raw\.githubusercontent\.com)\/mikhailov-v\/OpenFlux-Panel\/.*\bdocs\//i;
+const shown = new Map();
+for (const file of [
+  ...pages.map((name) => `${GUIDE}/${name}`),
+  ...readdirSync('docs')
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => `docs/${name}`)
+    .filter((file) => !NOT_REFERENCE.includes(file)),
+]) {
+  const page = filePage(file);
+  if (!page) {
+    problems.push(`${file}: имя страницы — строчные латинские буквы, цифры и дефис`);
+    continue;
+  }
+  const contents = { headings: new Set(), links: [], images: [] };
+  const marked = new Marked();
+  marked.walkTokens(marked.lexer(readFileSync(file, 'utf8')), (token) => {
+    if (token.type === 'heading') contents.headings.add(headingId(token.text));
+    else if (token.type === 'link') contents.links.push(token.href);
+    else if (token.type === 'image') contents.images.push(token.href);
+    else if (token.type === 'html') {
+      for (const [, src] of token.text.matchAll(/<img [^>]*?src="([^"]+)"/g)) contents.images.push(src);
+      for (const [, href] of token.text.matchAll(/<a [^>]*?href="([^"]+)"/g)) contents.links.push(href);
+    }
+  });
+  shown.set(page, contents);
+}
+const listed = new Set(['README']);
+for (const [page, { links, images }] of shown) {
+  const file = pageFile(page);
+  for (const href of links) {
+    if (isExternal(href)) {
+      if (PROJECT_DOCS.test(href)) problems.push(`${file}: ссылка на документацию в GitHub вместо файла: ${href}`);
+      continue;
+    }
+    const [path, hash] = href.split('#');
+    const target = path ? filePage(linkedFile(page, path)) : page;
+    if (!target || !shown.has(target)) problems.push(`${file}: в справке панели нет страницы ${href}`);
+    else if (hash && !shown.get(target).headings.has(decodeURIComponent(hash)))
+      problems.push(`${file}: на странице нет заголовка ${href}`);
+    else if (page === 'README') listed.add(target);
+  }
+  for (const src of images) {
+    const path = linkedFile(page, src);
+    if (isExternal(src) || !path.startsWith(IMAGES + '/') || !existsSync(path))
+      problems.push(`${file}: нет картинки ${src} (они лежат в ${IMAGES})`);
+    else used.add(path.replace(/^.*\/|\.png$/g, ''));
+  }
+}
+for (const page of shown.keys())
+  if (!listed.has(page)) problems.push(`${pageFile(page)}: страницы нет в оглавлении ${GUIDE}/README.md`);
+
 const unused = DEVICES.flatMap((device) => files(join(IMAGES, device))).filter(
   (file) => !used.has(file.replace(/^.*\/|\.png$/g, '')),
 );
@@ -112,9 +172,9 @@ if (check) {
 } else writeFileSync(HASH_FILE, hash + '\n');
 
 if (problems.length) {
-  console.error('Справка docs/guide не соответствует интерфейсу:');
+  console.error('Справку нужно исправить:');
   for (const problem of problems) console.error('  - ' + problem);
-  console.error('Обновите её: npm run guide.');
+  console.error('Ссылки и оглавление исправьте в тексте, картинки и теги обновит npm run guide.');
   process.exit(1);
 }
 console.log(

@@ -1,48 +1,32 @@
 /**
- * The user guide inside the panel. Its pages are the Markdown files of docs/guide, the same ones
- * GitHub shows; the build bundles them with their screenshots, so the guide works without internet.
+ * The user guide inside the panel. Its pages are the Markdown files of docs/guide and the reference
+ * in docs, the same ones GitHub shows; the build bundles them with their screenshots, so the guide
+ * works without internet and describes the installed version.
  *
  * A screenshot block of a page (see tools/guide.mjs) holds tags for GitHub: both pictures side by
  * side. Here only its comment counts, and the reader gets the picture for their screen.
  */
 import { Marked, type Tokens } from 'marked';
+import { filePage, guideHref, headingId, isExternal, linkedFile, pageFile } from './links';
 
-const sources = import.meta.glob<string>('../../../docs/guide/*.md', { query: '?raw', import: 'default' });
+// development.md is for those who change the panel (tools/guide.mjs leaves it out too).
+const sources = import.meta.glob<string>(
+  ['../../../docs/guide/*.md', '../../../docs/*.md', '!../../../docs/development.md'],
+  { query: '?raw', import: 'default' },
+);
 const images = import.meta.glob<string>('../../../docs/guide/images/*/*.png', {
   query: '?url',
   import: 'default',
   eager: true,
 });
-const source = (page: string) => sources[`../../../docs/guide/${page}.md`];
+const source = (page: string) => sources['../../../' + pageFile(page)];
 const image = (device: string, name: string) => images[`../../../docs/guide/images/${device}/${name}.png`];
 
-/** The other documentation is not bundled: it opens on GitHub. */
-const REPOSITORY_DOCS = 'https://github.com/mikhailov-v/OpenFlux-Panel/blob/main/docs/';
 /** Screens narrower than this get the phone picture (Vuetify's `xs`). */
 const PHONE = '(max-width: 599px)';
 
-/** The `id` GitHub gives a heading, so that links between pages work in both places. */
-export function headingId(text: string) {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replace(/\s/g, '-');
-}
-
 const escape = (text: string) =>
   text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-
-/** Where a link of a guide page leads in the panel. */
-export function guideHref(href: string): { href: string; external: boolean } {
-  if (/^[a-z]+:/i.test(href)) return { href, external: true };
-  if (href.startsWith('#')) return { href, external: false };
-  const [path = '', hash] = href.split('#');
-  const anchor = hash ? '#' + hash : '';
-  if (path.startsWith('../')) return { href: REPOSITORY_DOCS + path.slice(3) + anchor, external: true };
-  const page = path.replace(/^\.\//, '').replace(/\.md$/, '');
-  return { href: (page === 'README' ? '/guide' : '/guide/' + page) + anchor, external: false };
-}
 
 function screenshot(name: string, caption: string) {
   const desktop = image('desktop', name),
@@ -58,18 +42,29 @@ function screenshot(name: string, caption: string) {
   );
 }
 
-const marked = new Marked({
-  renderer: {
-    heading({ tokens, depth, text }: Tokens.Heading) {
-      return `<h${depth} id="${headingId(text)}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+const markdown = (page: string) =>
+  new Marked({
+    renderer: {
+      heading({ tokens, depth, text }: Tokens.Heading) {
+        return `<h${depth} id="${headingId(text)}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+      },
+      link({ href, tokens }: Tokens.Link) {
+        const target = guideHref(page, href),
+          text = this.parser.parseInline(tokens);
+        // Only a file outside the guide, which tools/guide.mjs reports before a release.
+        if (target === null) return text;
+        const outside = isExternal(target) ? ' target="_blank" rel="noopener noreferrer"' : '';
+        return `<a href="${escape(target)}"${outside}>${text}</a>`;
+      },
+      // Pictures of the reference are plain tags with a path in docs; screenshot() has set the others.
+      html({ text }: Tokens.HTML | Tokens.Tag) {
+        return text.replace(
+          /(<img [^>]*?src=")([^"]+)"/g,
+          (_, tag: string, src: string) => `${tag}${escape(images['../../../' + linkedFile(page, src)] ?? src)}"`,
+        );
+      },
     },
-    link({ href, tokens }: Tokens.Link) {
-      const target = guideHref(href);
-      const outside = target.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-      return `<a href="${escape(target.href)}"${outside}>${this.parser.parseInline(tokens)}</a>`;
-    },
-  },
-});
+  });
 
 export interface GuidePage {
   title: string;
@@ -85,11 +80,13 @@ export async function loadGuidePage(page: string): Promise<GuidePage | null> {
     (_, name: string, caption: string) => screenshot(name, caption),
   );
   const title = /^# (.+)$/m.exec(text)?.[1] ?? 'Справка';
-  return { title, html: await marked.parse(text) };
+  return { title, html: await markdown(page).parse(text) };
 }
 
 /** Pages in the order of the table of contents (docs/guide/README.md). */
 export async function guideOrder(): Promise<string[]> {
   const index = await source('README')!();
-  return [...index.matchAll(/\]\(([a-z0-9-]+)\.md\)/g)].map((m) => m[1]!);
+  return [...index.matchAll(/\]\(([a-z0-9./-]+\.md)\)/g)]
+    .map((m) => filePage(linkedFile('README', m[1]!)))
+    .filter((page) => page !== null);
 }
