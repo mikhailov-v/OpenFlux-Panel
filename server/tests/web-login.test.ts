@@ -1,3 +1,8 @@
+import { Accounts } from '../core/accounts.js';
+import { Engines } from '../core/engine.js';
+import { Registry } from '../core/registry.js';
+import { Jobs } from '../core/jobs.js';
+import { Nodes } from '../core/nodes.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -5,7 +10,7 @@ import { createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
-import { MaxWebLogin, height, width } from '../core/max-web-login.js';
+import { WebLogin, height, width } from '../core/web-login.js';
 import { ApiError } from '../core/errors.js';
 
 const present = () => [process.execPath];
@@ -88,7 +93,7 @@ function browser(signedIn: () => boolean) {
   };
 }
 
-async function ready(login: MaxWebLogin, attempt: string) {
+async function ready(login: WebLogin, attempt: string) {
   for (let i = 0; i < 100; i++) {
     const frame = await login.frame('owner', 'account', attempt);
     if (frame.stage !== 'loading') return frame;
@@ -98,7 +103,7 @@ async function ready(login: MaxWebLogin, attempt: string) {
 }
 
 test('the browser login says what to install when the device has no browser', () => {
-  const login = new MaxWebLogin('/nonexistent.sock', () => ['/nonexistent/Xvfb', '/nonexistent/chromium']);
+  const login = new WebLogin('/nonexistent.sock', () => ['/nonexistent/Xvfb', '/nonexistent/chromium']);
   assert.throws(
     () => login.start('owner', 'account', '+7 900 000-00-00'),
     (error) =>
@@ -115,7 +120,7 @@ test('the browser login drives the MAX page over the service socket and takes th
     t,
     browser(() => signedIn),
   );
-  const login = new MaxWebLogin(service.path, present);
+  const login = new WebLogin(service.path, present);
   t.after(() => login.close());
   const { attempt, width, height } = login.start('owner', 'account', '+7 900 000-00-00');
   assert.deepEqual([width, height], [760, 750]);
@@ -187,7 +192,7 @@ test('a browser that goes away ends the login with a message to open it again', 
     t,
     browser(() => false),
   );
-  const login = new MaxWebLogin(service.path, present);
+  const login = new WebLogin(service.path, present);
   t.after(() => login.close());
   const { attempt } = login.start('owner', 'account', '+79000000000');
   assert.equal((await ready(login, attempt)).stage, 'waiting');
@@ -200,7 +205,7 @@ test('a browser that goes away ends the login with a message to open it again', 
 });
 
 test('a browser service that cannot be reached fails the login instead of hanging', async () => {
-  const login = new MaxWebLogin('/nonexistent/browser.sock', present);
+  const login = new WebLogin('/nonexistent/browser.sock', present);
   const { attempt } = login.start('owner', 'account', '+79000000000');
   await assert.rejects(
     ready(login, attempt),
@@ -221,7 +226,7 @@ test('frames on their way when the login ends get the end of the session, not a 
   const service = await fakeBrowser(t, (call, emit) =>
     call.method === 'Page.captureScreenshot' && hold ? new Promise(() => undefined) : usual(call, emit),
   );
-  const login = new MaxWebLogin(service.path, present);
+  const login = new WebLogin(service.path, present);
   t.after(() => login.close());
   const { attempt } = login.start('owner', 'account', '+79000000000');
   assert.equal((await ready(login, attempt)).stage, 'waiting');
@@ -240,7 +245,7 @@ test('reopening the browser waits for the previous one to quit instead of failin
     browser(() => false),
     3,
   );
-  const login = new MaxWebLogin(service.path, present, { attempts: 5, pause: 10, dropped: 2000 });
+  const login = new WebLogin(service.path, present, { attempts: 5, pause: 10, dropped: 2000 });
   t.after(() => login.close());
   const { attempt } = login.start('owner', 'account', '+79000000000');
   assert.equal((await ready(login, attempt)).stage, 'waiting');
@@ -253,11 +258,209 @@ test('a browser service that keeps dropping the connection fails the login in th
     browser(() => false),
     100,
   );
-  const login = new MaxWebLogin(service.path, present, { attempts: 3, pause: 10, dropped: 2000 });
+  const login = new WebLogin(service.path, present, { attempts: 3, pause: 10, dropped: 2000 });
   t.after(() => login.close());
   const { attempt } = login.start('owner', 'account', '+79000000000');
   await assert.rejects(
     ready(login, attempt),
     (error) => error instanceof ApiError && error.code === 'max_browser_failed',
   );
+});
+
+test('Mail.ru fills the official form once, verifies Cloud and saves only the two session cookies', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'openflux-mailru-login-'));
+  const registry = new Registry(root);
+  const jobs = new Jobs(registry);
+  const nodes = new Nodes(registry, new Engines(root), jobs);
+  const fallback = browser(() => false);
+  let signedIn = false;
+  let accepted = false;
+  const service = await fakeBrowser(t, (call, emit) => {
+    if (call.method === 'Runtime.evaluate') {
+      const expression = String(call.params.expression);
+      assert.match(expression, /https:\/\/id\.vk\.ru/);
+      assert.match(expression, /window === top/);
+      assert.doesNotMatch(expression, /EXAMPLE_PASSWORD/);
+      return { result: { objectId: expression.includes('#email') ? 'email' : 'password' } };
+    }
+    if (call.method === 'Runtime.callFunctionOn') return { result: { value: true } };
+    if (call.method === 'Network.getCookies') {
+      assert.deepEqual(call.params.urls, ['https://cloud.mail.ru/home/']);
+      const attrs = { path: '/', expires: -1 };
+      const cookies = [
+        { ...attrs, domain: '.other.test', name: 'Mpop', value: 'foreign' },
+        { ...attrs, domain: '.mail.ru', name: 'Mpop', value: 'expired', expires: 1000 },
+        { ...attrs, domain: '.mail.ru', name: 'Mpop', value: 'invalid;cookie' },
+        { ...attrs, domain: '.mail.ru', name: 'other', value: 'unrelated' },
+      ];
+      if (signedIn)
+        cookies.push(
+          { ...attrs, domain: '.mail.ru', name: 'Mpop', value: 'session' },
+          { ...attrs, domain: '.cloud.mail.ru', name: 'sdcs', value: 'cloud' },
+        );
+      return { cookies };
+    }
+    return fallback(call, emit);
+  });
+  let now = 100;
+  const login = new WebLogin(
+    service.path,
+    present,
+    undefined,
+    async (input, init) => {
+      assert.equal(String(input), 'https://cloud.mail.ru/api/v2/tokens/csrf');
+      assert.equal(init?.redirect, 'error');
+      assert.equal(new Headers(init?.headers).get('cookie'), 'Mpop=session; sdcs=cloud');
+      return Response.json(accepted ? { body: { token: 'csrf' }, email: 'example@mail.ru' } : { status: 403 }, {
+        status: accepted ? 200 : 403,
+      });
+    },
+    () => now,
+  );
+  const accounts = new Accounts(registry, nodes, jobs, () => true, undefined, login);
+  t.after(() => {
+    accounts.close();
+    registry.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const account = accounts.create('mailru', 'Test').id;
+  const path = join(registry.layout.accountDirectory(account), 'mailru.json');
+  accounts.setMailru(account, '.mail.ru\tTRUE\t/\tTRUE\t0\tMpop\tprevious');
+  const credentials = { email: 'example@mail.ru', password: 'EXAMPLE_PASSWORD' };
+  const { attempt } = accounts.startMailruWeb('owner', account, credentials);
+  const frame = async (id: string) => {
+    for (let i = 0; i < 100; i++) {
+      const result = await accounts.frameWeb('owner', 'mailru', account, id);
+      if (result.stage !== 'loading') return result;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw Error('browser not ready');
+  };
+  assert.throws(() => login.start('other', 'max', '+79000000000'), /уже используется/);
+  await assert.rejects(accounts.frameWeb('other', 'mailru', account, attempt), /истёк/);
+  await assert.rejects(accounts.frameWeb('owner', 'max', account, attempt), /другому сервису/);
+  assert.equal((await frame(attempt)).stage, 'waiting');
+  assert.equal(
+    service.calls.find((c) => c.method === 'Page.navigate')?.params.url,
+    'https://account.mail.ru/login?project=cloud&type=login&success_redirect=https%3A%2F%2Fcloud.mail.ru%2Fhome%2F&lang=ru',
+  );
+  assert.deepEqual(
+    service.calls
+      .filter((c) => c.method === 'Runtime.callFunctionOn')
+      .map((c) => [c.params.objectId, c.params.arguments]),
+    [
+      ['email', [{ value: credentials.email }]],
+      ['password', [{ value: credentials.password }]],
+    ],
+  );
+  signedIn = true;
+  for (let i = 1; i <= 3; i++) {
+    assert.deepEqual(await accounts.frameWeb('owner', 'mailru', account, attempt), { stage: 'loading' });
+    now += 3000 * i;
+  }
+  await assert.rejects(frame(attempt), /HTTP 403/);
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { Mpop: 'previous' });
+  signedIn = false;
+  service.calls.length = 0;
+  const manual = accounts.startMailruWeb('owner', account);
+  assert.equal((await frame(manual.attempt)).stage, 'waiting');
+  signedIn = true;
+  assert.deepEqual(await accounts.frameWeb('owner', 'mailru', account, manual.attempt), { stage: 'loading' });
+  accepted = true;
+  now += 3000;
+  assert.deepEqual(await frame(manual.attempt), { stage: 'done' });
+  assert.ok(!service.calls.some((c) => c.method === 'Runtime.callFunctionOn'));
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { Mpop: 'session', sdcs: 'cloud' });
+  assert.doesNotMatch(JSON.stringify(accounts.list()), /Mpop|sdcs|EXAMPLE_PASSWORD/);
+  await assert.rejects(frame(manual.attempt), /истёк/);
+});
+
+test('Mail.ru rereads cookies after a delayed Cloud redirect, without sending the password again', async (t) => {
+  const fallback = browser(() => false);
+  let now = 0;
+  let state = 'anonymous';
+  const service = await fakeBrowser(t, (call, emit) => {
+    if (call.method !== 'Network.getCookies') return fallback(call, emit);
+    const attrs = { path: '/', expires: -1, domain: '.mail.ru' };
+    const cookies = state === 'anonymous' ? [] : [{ ...attrs, name: 'Mpop', value: state }];
+    if (state === 'active') cookies.push({ ...attrs, name: 'sdcs', value: 'cloud' });
+    return { cookies };
+  });
+  const requests: string[] = [];
+  const login = new WebLogin(
+    service.path,
+    present,
+    undefined,
+    async (_, init) => {
+      requests.push(new Headers(init?.headers).get('cookie') ?? '');
+      return requests.length === 1 ? new Response(null, { status: 403 }) : Response.json({ body: { token: 'csrf' } });
+    },
+    () => now,
+  );
+  t.after(() => login.close());
+  const { attempt } = login.startMailru('owner', 'account');
+  const frame = () => login.frame('owner', 'account', attempt, 'mailru');
+  for (let i = 0; i < 100 && (await frame()).stage === 'loading'; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  state = 'pending';
+  assert.equal((await frame()).stage, 'loading');
+  assert.equal(requests.length, 0);
+  now = 3100;
+  assert.equal((await frame()).stage, 'loading');
+  assert.equal(requests.length, 1);
+  state = 'active';
+  now = 3200;
+  assert.equal((await frame()).stage, 'loading');
+  assert.equal(requests.length, 1);
+  now = 6300;
+  const result = await frame();
+  assert.equal(result.stage, 'done');
+  assert.deepEqual(requests, ['Mpop=pending', 'Mpop=active; sdcs=cloud']);
+  assert.ok('cookies' in result && !result.cookies.includes('pending'));
+});
+
+test('Mail.ru opens Cloud once if the service returns to the inbox and waits for Cloud cookies', async (t) => {
+  const fallback = browser(() => false);
+  let now = 0;
+  let cloud = false;
+  const service = await fakeBrowser(t, (call, emit) => {
+    if (call.method === 'Page.navigate') {
+      cloud = call.params.url === 'https://cloud.mail.ru/home/';
+      emit('Page.frameNavigated', {
+        frame: { url: cloud ? 'https://cloud.mail.ru/home/' : 'https://auth.mail.ru/inbox' },
+      });
+      emit('Page.frameNavigated', { frame: { parentId: 'main', url: 'https://id.vk.ru/auth' } });
+    }
+    if (call.method === 'Network.getCookies') {
+      const attrs = { path: '/', expires: -1 };
+      const cookies = [{ ...attrs, name: 'Mpop', value: 'mail', domain: '.mail.ru' }];
+      if (cloud) cookies.push({ ...attrs, name: 'sdcs', value: 'cloud', domain: '.cloud.mail.ru' });
+      return { cookies };
+    }
+    return fallback(call, emit);
+  });
+  const requests: string[] = [];
+  const login = new WebLogin(
+    service.path,
+    present,
+    undefined,
+    async (_, init) => {
+      requests.push(new Headers(init?.headers).get('cookie') ?? '');
+      return Response.json({ body: { token: 'csrf' } });
+    },
+    () => now,
+  );
+  t.after(() => login.close());
+  const { attempt } = login.startMailru('owner', 'account');
+  const frame = () => login.frame('owner', 'account', attempt, 'mailru');
+  for (let i = 0; i < 100 && !cloud; i++) {
+    assert.equal((await frame()).stage, 'loading');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(cloud, true);
+  assert.deepEqual(requests, []);
+  now = 3100;
+  assert.equal((await frame()).stage, 'done');
+  assert.deepEqual(requests, ['Mpop=mail; sdcs=cloud']);
+  assert.equal(service.calls.filter((c) => c.method === 'Page.navigate').length, 2);
 });

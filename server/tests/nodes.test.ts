@@ -630,7 +630,7 @@ test('Mail.ru nodes bind only configured Mail.ru accounts and isolate the node a
   const input = { ...create(1), transport: 'mailru' as const, url: document, account_id: first };
   const exported = '#HttpOnly_.mail.ru\tTRUE\t/\tTRUE\t0\tMpop\tSESSION_ONE';
   assert.throws(() => f.nodes.enqueue('owner', 'wrong', { ...input, account_id: 'yandex' }), /другому сервису/);
-  assert.throws(() => f.nodes.enqueue('owner', 'unconfigured', input), /Сохраните cookies/);
+  assert.throws(() => f.nodes.enqueue('owner', 'unconfigured', input), /Войдите в выбранный аккаунт Mail.ru/);
   assert.throws(() => accounts.setMailru(first, exported.replace('.mail.ru', '.mail.ru.example')), /Mpop/);
   assert.throws(() => accounts.setMailru(first, exported.replace('\t0\t', '\t1\t')), /Mpop/);
   accounts.setMailru(first, exported + '\n.evil.test\tTRUE\t/\tTRUE\t0\tt\tFOREIGN');

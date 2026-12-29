@@ -2,7 +2,8 @@ import { ApiError } from '../core/errors.js';
 import type { PanelApp, RouteContext } from '../http/context.js';
 import type { AccountProvider } from '../../shared/models.js';
 import type { MaxProfile } from '../core/account-profiles.js';
-import type { MaxWebAction } from '../core/max-web-login.js';
+import type { MailruCredentials } from '../core/mailru-web.js';
+import type { WebAction } from '../core/web-login.js';
 import { accountId, cookies, id, nodeName, object, password } from '../http/schemas.js';
 
 type AccountParams = { Params: { account: string } };
@@ -102,39 +103,54 @@ export function accountRoutes(app: PanelApp, { call }: RouteContext) {
     { schema: { ...params, body: object({ phone: { type: 'string', minLength: 10, maxLength: 30 } }) } },
     async (request) => call(request, 'max-web-start', request.params.account, request.body.phone),
   );
-  app.post<AccountParams & { Body: { attempt: string } }>(
-    '/api/accounts/:account/max/web/frame',
-    { schema: { ...params, body: object({ attempt: { type: 'string', format: 'uuid' } }) } },
-    async (request) => call(request, 'max-web-frame', request.params.account, request.body.attempt),
-  );
-  app.post<AccountParams & { Body: { attempt: string; action: MaxWebAction } }>(
-    '/api/accounts/:account/max/web/input',
+  app.post<AccountParams & { Body: { credentials?: MailruCredentials } }>(
+    '/api/accounts/:account/mailru/web/start',
     {
       schema: {
-        ...params,
-        body: object({
-          attempt: { type: 'string', format: 'uuid' },
-          action: object(
-            {
-              kind: { enum: ['click', 'drag', 'scroll', 'key', 'text'] },
-              x: { type: 'integer', minimum: 0, maximum: 760 },
-              y: { type: 'integer', minimum: 0, maximum: 750 },
-              to_x: { type: 'integer', minimum: 0, maximum: 760 },
-              to_y: { type: 'integer', minimum: 0, maximum: 750 },
-              delta_y: { type: 'number', minimum: -1500, maximum: 1500 },
-              value: { type: 'string', maxLength: 100 },
-            },
-            ['kind'],
-          ),
-        }),
+        params: object({ account: id }),
+        body: object(
+          { credentials: object({ email: { type: 'string', format: 'email', maxLength: 254 }, password }) },
+          [],
+        ),
       },
     },
-    async (request) =>
-      call(request, 'max-web-input', request.params.account, request.body.attempt, request.body.action),
+    async (request) => call(request, 'mailru-web-start', request.params.account, request.body.credentials),
   );
-  app.post<AccountParams & { Body: { attempt: string } }>(
-    '/api/accounts/:account/max/web/cancel',
-    { schema: { ...params, body: object({ attempt: { type: 'string', format: 'uuid' } }) } },
-    async (request) => call(request, 'max-web-cancel', request.params.account, request.body.attempt),
-  );
+  for (const provider of ['max', 'mailru'] as const) {
+    app.post<AccountParams & { Body: { attempt: string } }>(
+      `/api/accounts/:account/${provider}/web/frame`,
+      { schema: { ...params, body: object({ attempt: { type: 'string', format: 'uuid' } }) } },
+      async (request) => call(request, 'web-frame', provider, request.params.account, request.body.attempt),
+    );
+    app.post<AccountParams & { Body: { attempt: string; action: WebAction } }>(
+      `/api/accounts/:account/${provider}/web/input`,
+      {
+        schema: {
+          ...params,
+          body: object({
+            attempt: { type: 'string', format: 'uuid' },
+            action: object(
+              {
+                kind: { enum: ['click', 'drag', 'scroll', 'key', 'text'] },
+                x: { type: 'integer', minimum: 0, maximum: 760 },
+                y: { type: 'integer', minimum: 0, maximum: 750 },
+                to_x: { type: 'integer', minimum: 0, maximum: 760 },
+                to_y: { type: 'integer', minimum: 0, maximum: 750 },
+                delta_y: { type: 'number', minimum: -1500, maximum: 1500 },
+                value: { type: 'string', maxLength: 100 },
+              },
+              ['kind'],
+            ),
+          }),
+        },
+      },
+      async (request) =>
+        call(request, 'web-input', provider, request.params.account, request.body.attempt, request.body.action),
+    );
+    app.post<AccountParams & { Body: { attempt: string } }>(
+      `/api/accounts/:account/${provider}/web/cancel`,
+      { schema: { ...params, body: object({ attempt: { type: 'string', format: 'uuid' } }) } },
+      async (request) => call(request, 'web-cancel', provider, request.params.account, request.body.attempt),
+    );
+  }
 }

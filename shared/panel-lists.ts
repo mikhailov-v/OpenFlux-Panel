@@ -62,7 +62,7 @@ function accountStatus(a: AccountSummary) {
   if (a.blocked) return 'Требуется проверка';
   if (a.busy) return 'Выполняется операция';
   if (a.provider === 'cups') return a.configured ? 'Вход сохранён' : 'Нужен вход';
-  if (a.provider === 'mailru') return a.configured ? 'Cookies сохранены' : 'Нужны cookies';
+  if (a.provider === 'mailru') return a.configured ? 'Cookies сохранены' : 'Нужен вход';
   if (a.provider === 'max') return a.configured ? 'Токен сохранён' : 'Нужен токен';
   return a.signed_in ? 'Вход выполнен' : 'Нужен вход';
 }

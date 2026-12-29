@@ -16,7 +16,7 @@ const MAX_MESSAGE = 32 * 1024 * 1024;
 /**
  * Chrome DevTools Protocol over a stream: messages are JSON, each followed by a NUL byte, as
  * Chromium reads and writes them with --remote-debugging-pipe. Here the stream is the connection
- * to the MAX browser service (installer/max-browser).
+ * to the login browser service (installer/max-browser).
  */
 export class Cdp {
   private sequence = 0;

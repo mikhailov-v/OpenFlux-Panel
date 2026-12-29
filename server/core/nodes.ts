@@ -411,7 +411,7 @@ export class Nodes {
       if (!id) throw failure('mailru_account_required', 'Выберите аккаунт Mail.ru', 400);
       requireProfile(this.registry, id, 'mailru');
       if (!mailruConfigured(this.registry, id))
-        throw failure('mailru_cookies_required', 'Сохраните cookies выбранного аккаунта Mail.ru');
+        throw failure('mailru_cookies_required', 'Войдите в выбранный аккаунт Mail.ru');
       config.account_id = id;
       return;
     }

@@ -134,11 +134,22 @@ const shots: Shot[] = [
     mark: (page) => page.getByRole('link', { name: 'Открыть подтверждение в Яндексе' }),
   },
   {
+    name: 'mailru-login',
+    url: '/accounts/' + demoAccounts[1]!.id,
+    ready: (page) => button(page, 'Настроить Mail.ru'),
+    act: async (page) => {
+      await button(page, 'Настроить Mail.ru').click();
+      await expect(page.getByLabel('Пароль Mail.ru')).toBeVisible();
+    },
+    mark: (page) => dialog(page).getByLabel('Почта Mail.ru'),
+  },
+  {
     name: 'mailru-cookies',
     url: '/accounts/' + demoAccounts[1]!.id,
     ready: (page) => button(page, 'Настроить Mail.ru'),
     act: async (page) => {
       await button(page, 'Настроить Mail.ru').click();
+      await button(page, 'Загрузить cookies вручную').click();
       await expect(page.getByLabel('Значение Mpop')).toBeVisible();
     },
     mark: (page) => dialog(page).getByLabel('Значение Mpop'),

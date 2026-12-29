@@ -69,7 +69,7 @@ async function saved() {
           viewerId: {{ account.viewer_id }}
         </p>
         <p v-if="account.provider === 'mailru'" class="text-body-2 mt-2">
-          {{ account.configured ? 'Cookies сохранены' : 'Нужны cookies' }}
+          {{ account.configured ? 'Cookies сохранены' : 'Нужен вход' }}
         </p>
         <p v-if="account.provider === 'max'" class="text-body-2 mt-2">
           {{ account.configured ? 'Вход сохранён' : 'Нужен вход по номеру телефона' }}

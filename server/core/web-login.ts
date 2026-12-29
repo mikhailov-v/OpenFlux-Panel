@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { MaxProfile } from './account-profiles.js';
+import {
+  cloudCookies,
+  cloudHome,
+  fillMailru,
+  mailruLoginUrl,
+  verifiedMailruExport,
+  type MailruCredentials,
+} from './mailru-web.js';
 import { Cdp } from './cdp.js';
 import { ApiError } from './errors.js';
 import { maxPhone } from './max-login.js';
@@ -11,12 +19,22 @@ export const width = 760;
 export const height = 750;
 const lifetimeMs = 10 * 60 * 1000;
 
+export type WebProvider = 'max' | 'mailru';
+type SignIn = { provider: 'max'; phone: string } | { provider: 'mailru'; credentials?: MailruCredentials };
 type Session = {
+  provider: WebProvider;
+  service: string;
+  signedInAt?: number;
+  mailPage?: 'inbox' | 'cloud' | 'other';
+  openedCloud?: boolean;
+  verifyAfter?: number;
+  checks?: number;
+  verifying?: boolean;
   owner: string;
   account: string;
   attempt: string;
   cdp?: Cdp;
-  /** The CDP session of the MAX page. */
+  /** The CDP session of the sign-in page. */
   page?: string;
   mouse: { x: number; y: number };
   timer: NodeJS.Timeout;
@@ -26,7 +44,7 @@ type Session = {
   frameFailures: number;
 };
 
-export type MaxWebAction = {
+export type WebAction = {
   kind: 'click' | 'drag' | 'scroll' | 'key' | 'text';
   x?: number;
   y?: number;
@@ -95,13 +113,9 @@ const phoneField = `(() => {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * The official MAX website in a browser on the panel host, for the CAPTCHA that MAX shows only
- * there. The browser runs in its own service (installer/max-browser) as a user that cannot read
- * the panel's files; the panel reaches it through a socket only its group may open. Only pixels
- * and input events pass between the browser and the owner's screen.
- */
-export class MaxWebLogin {
+/** One isolated browser per panel host, shared between the two official sign-in pages.
+ * The systemd service owns its temporary profile and removes it when the socket closes. */
+export class WebLogin {
   private session: Session | null = null;
 
   constructor(
@@ -110,23 +124,38 @@ export class MaxWebLogin {
     private required = () => ['/usr/bin/Xvfb', '/usr/bin/chromium'],
     /** How long to wait for a previous browser to quit, in reconnections `pause` ms apart. */
     private retry = { attempts: 30, pause: 1000, dropped: 2000 },
+    private request = fetch,
+    private now = Date.now,
   ) {}
 
   start(owner: string, account: string, phone: string) {
-    const formattedPhone = maxPhone(phone);
+    return this.begin(owner, account, { provider: 'max', phone: maxPhone(phone) });
+  }
+
+  startMailru(owner: string, account: string, credentials?: MailruCredentials) {
+    return this.begin(owner, account, { provider: 'mailru', credentials });
+  }
+
+  private begin(owner: string, account: string, login: SignIn) {
+    const { provider } = login;
+    const service = provider === 'max' ? 'MAX' : 'Mail.ru';
     if (!this.required().every((program) => existsSync(program)))
       throw new ApiError(
         409,
-        'max_browser_missing',
-        'На устройстве не установлен браузер для входа в MAX. Установите его командой sudo apt-get install chromium xvfb',
+        provider + '_browser_missing',
+        'На устройстве не установлен браузер для входа в ' +
+          service +
+          '. Установите его командой sudo apt-get install chromium xvfb',
       );
     if (this.session && this.session.owner !== owner)
-      throw new ApiError(409, 'max_browser_busy', 'Браузер MAX уже используется. Повторите попытку позже');
+      throw new ApiError(409, provider + '_browser_busy', 'Браузер панели уже используется. Повторите попытку позже');
     this.cancelOwner(owner);
     const attempt = randomUUID();
     const timer = setTimeout(() => this.cancel(account), lifetimeMs);
     timer.unref();
     const session: Session = {
+      provider,
+      service,
       owner,
       account,
       attempt,
@@ -138,11 +167,11 @@ export class MaxWebLogin {
       frameFailures: 0,
     };
     this.session = session;
-    void this.open(session, formattedPhone);
+    void this.open(session, login);
     return { attempt, width, height };
   }
 
-  private async open(session: Session, phone: string) {
+  private async open(session: Session, login: SignIn) {
     let stage = 'connection';
     try {
       const cdp = await this.connect(session);
@@ -163,29 +192,51 @@ export class MaxWebLogin {
       };
       const page = (method: string, params: Record<string, unknown> = {}, timeout?: number) =>
         cdp.send(method, params, sessionId, timeout);
-      cdp.on((event) => {
-        if (event.sessionId !== sessionId || event.method !== 'Network.responseReceived') return;
-        const { type, response } = event.params as { type?: string; response?: { status?: number; url?: string } };
-        const status = response?.status ?? 0;
-        if (status < 400 || !['Document', 'XHR', 'Fetch'].includes(type ?? '')) return;
-        try {
-          const url = new URL(response?.url ?? '');
-          if (!/(^|\.)(max\.ru|oneme\.ru|vk\.com|vk\.ru)$/.test(url.hostname)) return;
-          log.warn(
-            { host: url.hostname, path: url.pathname.replace(/\d{4,}/g, '[id]').slice(0, 100), status },
-            'MAX web request rejected',
-          );
-        } catch {
-          /* malformed URL */
-        }
-      });
-      await page('Page.enable');
+      if (login.provider === 'max') {
+        cdp.on((event) => {
+          if (event.sessionId !== sessionId || event.method !== 'Network.responseReceived') return;
+          const { type, response } = event.params as { type?: string; response?: { status?: number; url?: string } };
+          const status = response?.status ?? 0;
+          if (status < 400 || !['Document', 'XHR', 'Fetch'].includes(type ?? '')) return;
+          try {
+            const url = new URL(response?.url ?? '');
+            if (!/(^|\.)(max\.ru|oneme\.ru|vk\.com|vk\.ru)$/.test(url.hostname)) return;
+            log.warn(
+              { host: url.hostname, path: url.pathname.replace(/\d{4,}/g, '[id]').slice(0, 100), status },
+              'MAX web request rejected',
+            );
+          } catch {
+            /* malformed URL */
+          }
+        });
+      }
       await page('Network.enable');
+      await page('Page.enable');
       await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-      if (await this.evaluate(cdp, sessionId, 'navigator.webdriver')) throw new Error('MAX browser is automated');
+      if (login.provider === 'max' && (await this.evaluate(cdp, sessionId, 'navigator.webdriver')))
+        throw new Error('MAX browser is automated');
       if (session.closed) return;
       session.page = sessionId;
       stage = 'site';
+      if (login.provider === 'mailru') {
+        cdp.on((event) => {
+          if (event.sessionId !== sessionId || event.method !== 'Page.frameNavigated') return;
+          const frame = event.params.frame as { parentId?: string; url?: string };
+          if (!frame || frame.parentId) return;
+          // Keep the destination category only, never the URL with login parameters.
+          const url = frame.url ?? '';
+          session.mailPage = url.startsWith('https://cloud.mail.ru/')
+            ? 'cloud'
+            : /^https:\/\/(?:e\.mail\.ru\/|auth\.mail\.ru\/inbox(?:[/?#]|$))/.test(url)
+              ? 'inbox'
+              : 'other';
+        });
+        await page('Network.setExtraHTTPHeaders', { headers: { 'Accept-Language': 'ru-RU,ru;q=0.9' } });
+        const result = await page('Page.navigate', { url: mailruLoginUrl }, 30_000);
+        if (result.errorText) throw new Error('Mail.ru navigation failed');
+        if (login.credentials) await fillMailru(cdp, sessionId, login.credentials).catch(() => undefined);
+        return;
+      }
       const loaded = new Promise<void>((resolve) =>
         cdp.on((event) => {
           if (event.sessionId === sessionId && event.method === 'Page.domContentEventFired') resolve();
@@ -204,19 +255,20 @@ export class MaxWebLogin {
       }
       for (let i = 0; i < 10 && !session.closed; i++) {
         if (await this.evaluate(cdp, sessionId, phoneField)) {
-          await page('Input.insertText', { text: phone });
+          await page('Input.insertText', { text: login.phone });
           break;
         }
         await pause(500);
       }
     } catch (error) {
       if (!session.closed) {
-        log.warn({ stage, ...errorKind(error) }, 'MAX browser startup failed');
+        log.warn({ stage, provider: session.provider, ...errorKind(error) }, 'Login browser startup failed');
         session.failed = true;
       }
     } finally {
       session.ready = true;
-      if (session.closed) session.cdp?.close();
+      if (login.provider === 'mailru') login.credentials = undefined;
+      if (session.closed || session.failed) session.cdp?.close();
     }
   }
 
@@ -265,14 +317,20 @@ export class MaxWebLogin {
     await this.mouse(session, 'mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 });
   }
 
-  private expired() {
-    return new ApiError(409, 'max_browser_expired', 'Сеанс входа MAX истёк. Откройте браузер заново');
+  private expired(provider: WebProvider) {
+    return new ApiError(409, provider + '_browser_expired', 'Сеанс входа истёк. Откройте браузер заново');
   }
 
-  private get(owner: string, account: string, attempt: string, renew = false) {
+  private get(owner: string, account: string, attempt: string, provider: WebProvider, renew = false) {
     const session = this.session;
-    if (!session || session.owner !== owner || session.account !== account || session.attempt !== attempt)
-      throw this.expired();
+    if (
+      !session ||
+      session.provider !== provider ||
+      session.owner !== owner ||
+      session.account !== account ||
+      session.attempt !== attempt
+    )
+      throw this.expired(provider);
     if (renew) {
       clearTimeout(session.timer);
       session.timer = setTimeout(() => this.cancel(account), lifetimeMs);
@@ -285,25 +343,79 @@ export class MaxWebLogin {
     owner: string,
     account: string,
     attempt: string,
-  ): Promise<{ stage: 'loading' } | { stage: 'waiting'; image: string } | { stage: 'done'; profile: MaxProfile }> {
-    const session = this.get(owner, account, attempt);
+    provider: WebProvider = 'max',
+  ): Promise<
+    | { stage: 'loading' }
+    | { stage: 'waiting'; image: string }
+    | { stage: 'done'; profile: MaxProfile }
+    | { stage: 'done'; cookies: string }
+  > {
+    const session = this.get(owner, account, attempt, provider);
     if (!session.ready) return { stage: 'loading' };
     if (session.failed) {
       this.cancel(account);
       throw new ApiError(
         503,
-        'max_browser_failed',
-        'Не удалось загрузить сайт MAX на сервере. Откройте браузер заново',
+        session.provider + '_browser_failed',
+        'Не удалось загрузить сайт ' + session.service + ' на сервере. Откройте браузер заново',
       );
     }
     const { cdp, page } = session;
-    if (!cdp || !page) throw new ApiError(503, 'max_browser_failed', 'Браузер MAX ещё не готов. Повторите попытку');
+    if (!cdp || !page)
+      throw new ApiError(
+        503,
+        session.provider + '_browser_failed',
+        'Браузер ' + session.service + ' ещё не готов. Повторите попытку',
+      );
     try {
-      const raw = await this.evaluate(cdp, page, `localStorage.getItem('__oneme_auth')`).catch(() => null);
-      const profile = webProfile(raw);
-      if (profile) {
-        this.cancel(account);
-        return { stage: 'done', profile };
+      if (session.provider === 'mailru') {
+        if (session.verifying || (session.verifyAfter && this.now() < session.verifyAfter)) return { stage: 'loading' };
+        const jar = await cloudCookies(cdp, page);
+        if (jar) {
+          // Mail may issue Mpop before the Cloud redirect has finished. Read the updated
+          // browser cookies on each retry. Never resubmit the password or create a document.
+          // A login through an alternative method can still land in the inbox.
+          // Only redirect from a known mail destination, never interrupt a challenge.
+          if (!jar.sdcs && session.mailPage === 'inbox' && !session.openedCloud) {
+            session.openedCloud = true;
+            session.signedInAt = this.now();
+            session.verifyAfter = this.now() + 3000;
+            log.info('Opening Mail.ru Cloud after inbox redirect');
+            const result = await cdp.send('Page.navigate', { url: cloudHome }, page, 10000);
+            if (result.errorText)
+              throw new ApiError(502, 'cloud_navigation_failed', 'Не удалось открыть Облако Mail.ru после входа.');
+            return { stage: 'loading' };
+          }
+          session.signedInAt ??= this.now();
+          if (!jar.sdcs && this.now() - session.signedInAt < 3000) return { stage: 'loading' };
+          if (session.verifying || session.closed) return { stage: 'loading' };
+          session.verifying = true;
+          session.checks = (session.checks ?? 0) + 1;
+          try {
+            const cookies = await verifiedMailruExport(jar, this.request, session.mailPage);
+            if (session.closed) throw this.expired(provider);
+            log.info({ checks: session.checks, sdcs: !!jar.sdcs }, 'Mail.ru Cloud session confirmed');
+            this.cancel(account);
+            return { stage: 'done', cookies };
+          } catch (error) {
+            if (session.closed) throw this.expired(provider);
+            if (!(error instanceof ApiError) || error.code !== 'mailru_session_failed' || session.checks >= 4)
+              throw error;
+            session.verifyAfter = this.now() + 3000 * session.checks;
+            return { stage: 'loading' };
+          } finally {
+            session.verifying = false;
+          }
+        }
+        session.signedInAt = undefined;
+        session.checks = 0;
+      } else {
+        const raw = await this.evaluate(cdp, page, `localStorage.getItem('__oneme_auth')`).catch(() => null);
+        const profile = webProfile(raw);
+        if (profile) {
+          this.cancel(account);
+          return { stage: 'done', profile };
+        }
       }
       const { data } = (await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 75 }, page, 8000)) as {
         data: string;
@@ -312,22 +424,30 @@ export class MaxWebLogin {
       return { stage: 'waiting', image: 'data:image/jpeg;base64,' + data };
     } catch (error) {
       // Signed in or cancelled while this frame was on its way: the browser was closed on purpose.
-      if (session.closed) throw this.expired();
-      if (cdp.closed) {
+      if (session.closed) throw this.expired(provider);
+      if (error instanceof ApiError) {
         this.cancel(account);
-        throw new ApiError(503, 'max_browser_failed', 'Браузер MAX закрылся. Откройте его заново');
+        throw error;
+      }
+      if (cdp.closed || (provider === 'mailru' && session.frameFailures >= 9)) {
+        this.cancel(account);
+        throw new ApiError(
+          503,
+          session.provider + '_browser_failed',
+          'Браузер ' + session.service + ' закрылся. Откройте его заново',
+        );
       }
       session.frameFailures++;
       if (session.frameFailures === 1 || session.frameFailures % 10 === 0)
-        log.warn({ failures: session.frameFailures, ...errorKind(error) }, 'MAX browser frame delayed');
+        log.warn({ failures: session.frameFailures, ...errorKind(error) }, 'Login browser frame delayed');
       return { stage: 'loading' };
     }
   }
 
-  async input(owner: string, account: string, attempt: string, action: MaxWebAction) {
-    const session = this.get(owner, account, attempt, true);
-    if (!session.cdp || !session.page)
-      throw new ApiError(409, 'max_browser_loading', 'Дождитесь загрузки браузера MAX');
+  async input(owner: string, account: string, attempt: string, action: WebAction, provider: WebProvider = 'max') {
+    const session = this.get(owner, account, attempt, provider, true);
+    if (!session.ready || !session.cdp || !session.page)
+      throw new ApiError(409, session.provider + '_browser_loading', 'Дождитесь загрузки браузера ' + session.service);
     const { x, y, to_x, to_y, delta_y, value } = action;
     const coordinate = (n: unknown, max: number): n is number =>
       typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max;
@@ -366,12 +486,21 @@ export class MaxWebLogin {
         await send('Input.dispatchKeyEvent', { type: 'keyUp', ...common });
       } else if (action.kind === 'text' && typeof value === 'string' && value.length > 0 && value.length <= 100)
         await send('Input.insertText', { text: value });
-      else throw new ApiError(400, 'invalid_max_browser_input', 'Некорректное действие в браузере MAX');
+      else
+        throw new ApiError(
+          400,
+          'invalid_' + session.provider + '_browser_input',
+          'Некорректное действие в браузере ' + session.service,
+        );
       return { ok: true };
     } catch (error) {
       if (error instanceof ApiError) throw error;
-      if (session.closed) throw this.expired();
-      throw new ApiError(503, 'max_browser_failed', 'Браузер MAX перестал отвечать. Откройте его заново');
+      if (session.closed) throw this.expired(provider);
+      throw new ApiError(
+        503,
+        session.provider + '_browser_failed',
+        'Браузер ' + session.service + ' перестал отвечать. Откройте его заново',
+      );
     }
   }
 

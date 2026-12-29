@@ -3,7 +3,14 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { useApi } from '../state';
 import { errorText, isQuiet } from '../api';
 
-const props = defineProps<{ accountId: string; attempt: string; width: number; height: number }>();
+const props = defineProps<{
+  provider: 'mailru' | 'max';
+  accountId: string;
+  attempt: string;
+  width: number;
+  height: number;
+}>();
+const service = props.provider === 'mailru' ? 'Mail.ru' : 'MAX';
 const emit = defineEmits<{ done: []; error: [message: string] }>();
 const api = useApi();
 const image = ref('');
@@ -17,7 +24,7 @@ let polling = false;
 let again = false;
 let pointerStart: { x: number; y: number } | null = null;
 
-const base = () => `/api/accounts/${props.accountId}/max/web/`;
+const base = () => `/api/accounts/${props.accountId}/${props.provider}/web/`;
 /** The next frame soon after `ms`, or right after the one on its way. */
 function schedule(ms: number) {
   if (polling) {
@@ -49,12 +56,18 @@ async function poll() {
     schedule(again ? 100 : 1200);
   } catch (e) {
     if (!stopped && !isQuiet(e))
-      emit('error', errorText(e, 'Не удалось получить изображение MAX.', 'Нет ответа панели'));
+      emit('error', errorText(e, 'Не удалось получить изображение ' + service + '.', 'Нет ответа панели'));
   } finally {
     polling = false;
   }
 }
-async function input(action: Record<string, unknown>) {
+// Keep keystrokes in order even when requests take different amounts of time.
+let pending = Promise.resolve();
+function input(action: Record<string, unknown>) {
+  pending = pending.then(() => sendInput(action));
+  return pending;
+}
+async function sendInput(action: Record<string, unknown>) {
   if (stopped) return;
   try {
     await api.post(base() + 'input', { attempt: props.attempt, action }, { timeout: 15000 });
@@ -62,7 +75,7 @@ async function input(action: Record<string, unknown>) {
     if (!stopped) schedule(100);
   } catch (e) {
     if (!stopped && !isQuiet(e))
-      emit('error', errorText(e, 'Не удалось передать действие в MAX.', 'Нет ответа панели'));
+      emit('error', errorText(e, 'Не удалось передать действие в ' + service + '.', 'Нет ответа панели'));
   }
 }
 function coordinates(event: PointerEvent) {
@@ -135,16 +148,20 @@ onUnmounted(() => {
 
 <template>
   <div>
-    <p class="mb-3 text-body-2">
+    <p v-if="provider === 'mailru'" class="mb-3 text-body-2">
+      Завершите вход в Mail.ru через VK ID в окне ниже. Если потребуется, введите код или пройдите CAPTCHA. Панель
+      проверит и сохранит сессию автоматически.
+    </p>
+    <p v-else class="mb-3 text-body-2">
       Это браузер MAX на сервере. Нажмите на поле номера в изображении и вводите текст с клавиатуры. CAPTCHA можно
       решать мышью. После входа данные сохранятся автоматически.
     </p>
     <div
       ref="viewer"
-      class="max-browser-viewer"
+      class="login-browser-viewer"
       tabindex="0"
       role="application"
-      aria-label="Браузер MAX на сервере"
+      :aria-label="'Браузер ' + service + ' на сервере'"
       @pointerdown.prevent="pointerDown"
       @pointerup.prevent="pointerUp"
       @keydown="keyDown"
@@ -156,20 +173,21 @@ onUnmounted(() => {
         :src="image"
         :width="width"
         :height="height"
-        alt="Сайт MAX в браузере сервера"
+        :alt="'Сайт ' + service + ' в браузере сервера'"
         draggable="false"
       />
-      <div v-else class="pa-6 text-center">Открываем MAX…</div>
+      <div v-else class="pa-6 text-center">Открываем {{ service }}…</div>
     </div>
-    <p v-if="delayed" class="mt-2 text-body-2">MAX обрабатывает запрос. Ждём обновления изображения…</p>
+    <p v-if="delayed" class="mt-2 text-body-2">{{ service }} обрабатывает запрос. Ждём обновления изображения…</p>
     <div class="d-flex ga-2 align-center mt-3">
       <v-text-field
         v-model="inputText"
+        :type="provider === 'mailru' ? 'password' : 'text'"
         label="Текст для выбранного поля"
         hide-details
         density="compact"
         autocomplete="off"
-        @keyup.enter="sendText"
+        @keydown.enter.prevent="sendText"
       />
       <v-btn type="button" variant="tonal" :disabled="!inputText" @click="sendText">Ввести</v-btn>
     </div>
@@ -177,7 +195,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.max-browser-viewer {
+.login-browser-viewer {
   width: 100%;
   max-height: 65vh;
   overflow: auto;
@@ -185,10 +203,10 @@ onUnmounted(() => {
   cursor: pointer;
   touch-action: pan-y;
 }
-.max-browser-viewer:focus {
+.login-browser-viewer:focus {
   outline: 2px solid rgb(var(--v-theme-primary));
 }
-.max-browser-viewer img {
+.login-browser-viewer img {
   display: block;
   width: 100%;
   height: auto;

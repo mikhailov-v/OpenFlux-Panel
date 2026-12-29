@@ -146,6 +146,7 @@ test('account table manages independent Yandex, MAX and Mail.ru profiles through
   await dialog.getByRole('button', { name: 'Создать аккаунт' }).click();
   await expect(page).toHaveURL(/\/accounts\/[a-f0-9]{32}$/);
   await page.getByRole('button', { name: 'Настроить Mail.ru' }).click();
+  await dialog.getByRole('button', { name: 'Загрузить cookies вручную' }).click();
   await expect(dialog.getByRole('link', { name: 'Облако Mail.ru' })).toHaveAttribute('href', 'https://cloud.mail.ru/');
   const mpop = dialog.getByLabel('Значение Mpop');
   await mpop.fill('Mpop=wrong-format');
@@ -164,6 +165,7 @@ test('account table manages independent Yandex, MAX and Mail.ru profiles through
   ]);
   await expect(page.getByText('Cookies сохранены')).toBeVisible();
   await page.getByRole('button', { name: 'Настроить Mail.ru' }).click();
+  await dialog.getByRole('button', { name: 'Загрузить cookies вручную' }).click();
   await expect(mpop).toBeEmpty();
   await expect(sdcs).toBeEmpty();
   await dialog.getByLabel('У меня есть файл cookies.txt (Netscape)').check();
@@ -383,4 +385,65 @@ test('disabled MAX logout and deletion explain node links on hover, keyboard foc
   await remove.click();
   await expect(page.getByRole('tooltip').getByText(/Чтобы удалить аккаунт, удалите их окончательно/)).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Mail.ru login supports browser sign-in, cancellation and password with interactive confirmation', async ({
+  page,
+}) => {
+  const starts: unknown[] = [];
+  let cancelled = 0;
+  let confirmed = false;
+  await page.route('**/api/accounts/*/mailru/web/start', (route) => {
+    starts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { attempt: 'a0f33664-bf2b-47bd-8fbd-14ea01126724', width: 760, height: 750 } });
+  });
+  await page.route('**/api/accounts/*/mailru/web/cancel', (route) => {
+    cancelled++;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.route('**/api/accounts/*/mailru/web/frame', (route) =>
+    route.fulfill({
+      json: confirmed
+        ? { stage: 'done' }
+        : {
+            stage: 'waiting',
+            image:
+              'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9l5v0AAAAASUVORK5CYII=',
+          },
+    }),
+  );
+  await page.route('**/api/accounts/*/mailru/web/input', (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ action: { kind: 'text', value: '123456' } });
+    confirmed = true;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/accounts');
+  await page.getByLabel('Пароль панели').fill('ui-test-password');
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await page.getByRole('button', { name: 'Добавить аккаунт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('.v-select').click();
+  await page.getByRole('option', { name: 'Mail.ru', exact: true }).click();
+  await dialog.getByLabel('Название аккаунта').fill('Автоматический вход');
+  await dialog.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await page.getByRole('button', { name: 'Настроить Mail.ru' }).click();
+  const enter = dialog.getByRole('button', { name: 'Войти в Mail.ru' });
+  await expect(enter).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Открыть сайт Mail.ru' }).click();
+  const viewer = dialog.getByAltText('Сайт Mail.ru в браузере сервера');
+  await expect(viewer).toBeVisible();
+  await dialog.getByRole('button', { name: 'Вернуться к входу' }).click();
+  await expect.poll(() => cancelled).toBe(1);
+  await dialog.getByLabel('Почта Mail.ru').fill('test@mail.ru');
+  const password = dialog.getByLabel('Пароль Mail.ru');
+  await expect(password).toHaveAttribute('type', 'password');
+  await password.fill('fixture-secret');
+  await enter.click();
+  await expect(viewer).toBeVisible();
+  await expect(password).toHaveCount(0);
+  expect(starts).toEqual([{}, { credentials: { email: 'test@mail.ru', password: 'fixture-secret' } }]);
+  await dialog.getByLabel('Текст для выбранного поля').fill('123456');
+  await dialog.getByRole('button', { name: 'Ввести', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(confirmed).toBe(true);
 });

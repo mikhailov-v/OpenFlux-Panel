@@ -17,19 +17,14 @@ interface Operation {
 }
 
 const messages: Record<Exclude<Stage, 'complete'>, string> = {
-  session: 'Не удалось подтвердить вход в Облако. Проверьте соединение и обновите Mpop в выбранном аккаунте Mail.ru.',
+  session: 'Не удалось подтвердить вход в Облако. Проверьте соединение и войдите в выбранный аккаунт Mail.ru заново.',
   create: 'Облако не подтвердило создание документа.',
   publish: 'Не удалось получить публичную ссылку на документ.',
   editable: 'Облако не подтвердило доступ на редактирование по ссылке.',
   verify: 'Редактор Mail.ru не подтвердил открытие документа для редактирования.',
 };
 
-export async function createMailruDocument(
-  jar: Record<string, string>,
-  filename: string,
-  checkpoint: (stage: Stage, url?: string) => void,
-  request = fetch,
-) {
+export async function openMailruSession(jar: Record<string, string>, request = fetch) {
   const cookie = Object.entries(jar)
     .map(([key, value]) => key + '=' + value)
     .join('; ');
@@ -69,6 +64,16 @@ export async function createMailruDocument(
   if (!csrf) throw Error('Mail session required');
   token = csrf;
   email = str(session.email) ?? email;
+  return { email, token, post };
+}
+
+export async function createMailruDocument(
+  jar: Record<string, string>,
+  filename: string,
+  checkpoint: (stage: Stage, url?: string) => void,
+  request = fetch,
+) {
+  const { email, token, post } = await openMailruSession(jar, request);
   const home = '/' + filename;
   checkpoint('create');
   const created = await post(3, 'document/create', {
@@ -110,7 +115,7 @@ export class MailruDocuments {
     if (previous) return previous;
     requireProfile(this.registry, id, 'mailru');
     if (!mailruConfigured(this.registry, id))
-      throw new ApiError(409, 'mailru_login_required', 'Сохраните cookies выбранного аккаунта Mail.ru');
+      throw new ApiError(409, 'mailru_login_required', 'Войдите в выбранный аккаунт Mail.ru');
     const title = name.trim();
     if (!title || title.length > 120 || /[\x00-\x1f\x7f/\\]/.test(title))
       throw new ApiError(400, 'invalid_name', 'Укажите имя документа без косых черт и управляющих символов');

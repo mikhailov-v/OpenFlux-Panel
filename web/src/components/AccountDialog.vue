@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref } from 'vue';
 import type { AccountProvider, AccountRecord, AccountSummary } from '../../../shared/models';
 import { useApi } from '../state';
 import { ApiError, errorText, isQuiet } from '../api';
-import MaxWebBrowser from './MaxWebBrowser.vue';
+import LoginBrowser from './LoginBrowser.vue';
 
 const props = defineProps<{
   kind: 'create' | 'rename' | 'max' | 'mailru' | 'cups' | 'logout' | 'delete';
@@ -26,6 +26,9 @@ const token = ref(''),
   error = ref(''),
   saving = ref(false);
 const logoutUnconfirmed = ref(false);
+const mailruManual = ref(false);
+const mailruPassword = ref('');
+const insecure = !window.isSecureContext;
 const mailruExport = ref(false);
 const sdcs = ref(''),
   email = ref('');
@@ -42,7 +45,15 @@ function mailruCookies() {
   if (sdcs.value) rows.push(['.cloud.mail.ru', 'TRUE', '/', 'TRUE', '0', 'sdcs', sdcs.value]);
   return rows.map((row) => row.join('\t')).join('\n');
 }
+function resetMailru(manual: boolean, message = '') {
+  webAttempt.value = '';
+  mailruManual.value = manual;
+  mailruExport.value = false;
+  clearCookies();
+  error.value = message;
+}
 function clearCookies() {
+  mailruPassword.value = '';
   token.value = '';
   sdcs.value = '';
 }
@@ -73,6 +84,8 @@ const phoneRule = (value: string) =>
   /^\+[1-9]\d{9,14}$/.test(value.replace(/[\s()-]/g, '')) || 'Укажите номер с кодом страны, например +79991234567.';
 const smsRule = (value: string) => /^\d{4,8}$/.test(value.trim()) || 'Укажите код из сообщения MAX.';
 const valid = computed(() => {
+  if (props.kind === 'mailru' && !mailruManual.value)
+    return !webAttempt.value && !!email.value.trim() && !!mailruPassword.value;
   if (props.kind === 'cups') return !!email.value.trim() && !!token.value;
   if (props.kind === 'mailru')
     return mailruExport.value
@@ -109,6 +122,28 @@ async function ensureMaxAccount(suffix: string) {
     createdMax.value = { ...createdMax.value, name: generatedName };
   }
   return props.account?.id ?? createdMax.value?.id;
+}
+async function openMailruWeb(withPassword: boolean) {
+  if (saving.value || !props.account || webAttempt.value || (withPassword && !valid.value)) return;
+  saving.value = true;
+  error.value = '';
+  try {
+    const result = await api.post<{ attempt: string; width: number; height: number }>(
+      '/api/accounts/' + props.account.id + '/mailru/web/start',
+      withPassword ? { credentials: { email: email.value.trim(), password: mailruPassword.value } } : {},
+      { signal: controller.signal, timeout: 15000 },
+    );
+    if (!controller.signal.aborted) {
+      webAttempt.value = result.attempt;
+      webWidth.value = result.width;
+      webHeight.value = result.height;
+    }
+  } catch (e) {
+    if (!controller.signal.aborted && !isQuiet(e)) error.value = errorText(e, 'Не удалось открыть Mail.ru на сервере.');
+  } finally {
+    mailruPassword.value = '';
+    saving.value = false;
+  }
 }
 async function openMaxWeb() {
   if (saving.value || phoneRule(phone.value) !== true) {
@@ -177,6 +212,7 @@ async function submitMax() {
   }
 }
 async function submit(localOnly = false) {
+  if (props.kind === 'mailru' && !mailruManual.value) return openMailruWeb(true);
   if (props.kind === 'max' || (props.kind === 'create' && provider.value === 'max')) {
     if (maxStage.value === 'web') return;
     return submitMax();
@@ -232,7 +268,7 @@ async function submit(localOnly = false) {
   <v-dialog
     :model-value="true"
     :persistent="saving"
-    :max-width="maxStage === 'web' ? 840 : 480"
+    :max-width="webAttempt ? 840 : 480"
     aria-labelledby="account-dialog-title"
     @update:model-value="!$event && emit('close')"
   >
@@ -276,83 +312,136 @@ async function submit(localOnly = false) {
         </template>
         <template v-if="kind === 'mailru'">
           <p class="mb-4">{{ account?.name }}</p>
-          <v-checkbox
-            v-model="mailruExport"
-            label="У меня есть файл cookies.txt (Netscape)"
-            hide-details
-            density="compact"
-            class="mb-3"
-            :disabled="saving"
-            @update:model-value="
-              clearCookies();
-              error = '';
-            "
-          />
-          <template v-if="!mailruExport">
-            <h3 class="text-subtitle-1">Где найти Mpop и sdcs</h3>
-            <ol class="pl-6 mb-3 text-body-2">
-              <li>
-                Откройте <a href="https://cloud.mail.ru/" target="_blank" rel="noopener noreferrer">Облако Mail.ru</a> и
-                войдите в аккаунт, который хотите добавить.
-              </li>
-              <li>
-                На вкладке Облака нажмите <kbd>F12</kbd>. В Chrome или Edge откройте
-                <b>Application (Приложение) → Storage (Хранилище) → Cookies</b>. В Firefox откройте
-                <b>Storage (Хранилище) → Cookies</b>.
-              </li>
-              <li>
-                Выберите <b>https://cloud.mail.ru</b>. Найдите строку <b>Mpop</b> для <b>.mail.ru</b> и скопируйте её
-                <b>Value (Значение)</b> в первое поле.
-              </li>
-              <li>
-                Если есть строка <b>sdcs</b> для <b>.cloud.mail.ru</b>, скопируйте её значение во второе поле. Нажмите
-                <b>Сохранить</b>.
-              </li>
-            </ol>
+          <template v-if="webAttempt && account">
+            <LoginBrowser
+              provider="mailru"
+              :account-id="account.id"
+              :attempt="webAttempt"
+              :width="webWidth"
+              :height="webHeight"
+              @done="emit('saved')"
+              @error="resetMailru(false, $event)"
+            />
+            <v-btn class="mt-3" type="button" variant="text" @click="resetMailru(false)">Вернуться к входу</v-btn>
+          </template>
+          <template v-else-if="!mailruManual">
+            <p class="mb-3 text-body-2">
+              Панель откроет Mail.ru на сервере и заполнит форму входа. Пароль не сохраняется.
+            </p>
+            <v-alert v-if="insecure" variant="tonal" type="warning" :icon="false" class="mb-4 text-body-2">
+              Соединение с панелью по HTTP не зашифровано. Для ввода пароля используйте HTTPS.
+            </v-alert>
             <v-text-field
-              v-model="token"
-              type="password"
-              label="Значение Mpop"
-              autocomplete="off"
-              spellcheck="false"
-              maxlength="47000"
-              :rules="[cookieValueRule]"
-              validate-on="blur"
+              v-model="email"
+              label="Почта Mail.ru"
+              type="email"
+              autocomplete="username"
+              maxlength="254"
+              placeholder="name@mail.ru"
+              :disabled="saving"
               required
-              :disabled="saving"
             />
             <v-text-field
-              v-model="sdcs"
-              :error-messages="
-                mailruCookies().length > 48000 ? 'Общий размер cookies превышает лимит 48 000 символов.' : []
-              "
+              v-model="mailruPassword"
+              label="Пароль Mail.ru"
               type="password"
-              label="Значение sdcs (если есть)"
-              autocomplete="off"
-              spellcheck="false"
-              maxlength="47000"
-              :rules="[sdcsRule]"
-              validate-on="blur"
+              autocomplete="current-password"
+              maxlength="1024"
               :disabled="saving"
+              required
             />
+            <div class="d-flex flex-column align-start ga-1">
+              <v-btn type="button" variant="text" :disabled="saving" @click="openMailruWeb(false)"
+                >Открыть сайт Mail.ru</v-btn
+              >
+              <v-btn type="button" variant="text" :disabled="saving" @click="resetMailru(true)"
+                >Загрузить cookies вручную</v-btn
+              >
+            </div>
           </template>
           <template v-else>
-            <p class="mb-3 text-body-2">
-              Откройте cookies.txt в текстовом редакторе и вставьте строки Mpop и sdcs из экспорта Облака, сохранив
-              табуляцию между столбцами.
-            </p>
-            <v-textarea
-              v-model="token"
-              label="Cookies Mail.ru в формате Netscape"
-              autocomplete="off"
-              spellcheck="false"
-              maxlength="48000"
-              rows="4"
-              required
+            <v-btn type="button" variant="text" class="mb-2" :disabled="saving" @click="resetMailru(false)"
+              >Войти по паролю</v-btn
+            >
+            <v-checkbox
+              v-model="mailruExport"
+              label="У меня есть файл cookies.txt (Netscape)"
+              hide-details
+              density="compact"
+              class="mb-3"
               :disabled="saving"
+              @update:model-value="
+                clearCookies();
+                error = '';
+              "
             />
+            <template v-if="!mailruExport">
+              <h3 class="text-subtitle-1">Где найти Mpop и sdcs</h3>
+              <ol class="pl-6 mb-3 text-body-2">
+                <li>
+                  Откройте
+                  <a href="https://cloud.mail.ru/" target="_blank" rel="noopener noreferrer">Облако Mail.ru</a> и
+                  войдите в аккаунт, который хотите добавить.
+                </li>
+                <li>
+                  На вкладке Облака нажмите <kbd>F12</kbd>. В Chrome или Edge откройте
+                  <b>Application (Приложение) → Storage (Хранилище) → Cookies</b>. В Firefox откройте
+                  <b>Storage (Хранилище) → Cookies</b>.
+                </li>
+                <li>
+                  Выберите <b>https://cloud.mail.ru</b>. Найдите строку <b>Mpop</b> для <b>.mail.ru</b> и скопируйте её
+                  <b>Value (Значение)</b> в первое поле.
+                </li>
+                <li>
+                  Если есть строка <b>sdcs</b> для <b>.cloud.mail.ru</b>, скопируйте её значение во второе поле. Нажмите
+                  <b>Сохранить</b>.
+                </li>
+              </ol>
+              <v-text-field
+                v-model="token"
+                type="password"
+                label="Значение Mpop"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="47000"
+                :rules="[cookieValueRule]"
+                validate-on="blur"
+                required
+                :disabled="saving"
+              />
+              <v-text-field
+                v-model="sdcs"
+                :error-messages="
+                  mailruCookies().length > 48000 ? 'Общий размер cookies превышает лимит 48 000 символов.' : []
+                "
+                type="password"
+                label="Значение sdcs (если есть)"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="47000"
+                :rules="[sdcsRule]"
+                validate-on="blur"
+                :disabled="saving"
+              />
+            </template>
+            <template v-else>
+              <p class="mb-3 text-body-2">
+                Откройте cookies.txt в текстовом редакторе и вставьте строки Mpop и sdcs из экспорта Облака, сохранив
+                табуляцию между столбцами.
+              </p>
+              <v-textarea
+                v-model="token"
+                label="Cookies Mail.ru в формате Netscape"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="48000"
+                rows="4"
+                required
+                :disabled="saving"
+              />
+            </template>
+            <p class="text-body-2">Эти cookies дают доступ к вашей сессии Mail.ru. Вводите их только в своей панели.</p>
           </template>
-          <p class="text-body-2">Эти cookies дают доступ к вашей сессии Mail.ru. Вводите их только в своей панели.</p>
           <p v-if="account?.nodes.length" class="text-body-2">
             Связанные ноды применят обновлённую сессию при следующем запуске.
           </p>
@@ -376,8 +465,9 @@ async function submit(localOnly = false) {
             :disabled="saving || maxStage !== 'phone'"
           />
           <div v-if="maxStage === 'web'" class="mb-3">
-            <MaxWebBrowser
+            <LoginBrowser
               v-if="webAttempt && (account?.id || createdMax?.id)"
+              provider="max"
               :account-id="(account?.id || createdMax?.id)!"
               :attempt="webAttempt"
               :width="webWidth"
@@ -428,7 +518,7 @@ async function submit(localOnly = false) {
             >Удалить только из панели</v-btn
           >
           <v-btn
-            v-if="maxStage !== 'web' || (kind !== 'max' && provider !== 'max')"
+            v-if="!webAttempt"
             type="submit"
             :color="kind === 'delete' || kind === 'logout' ? 'error' : 'primary'"
             :loading="saving"
@@ -446,7 +536,9 @@ async function submit(localOnly = false) {
                       ? logoutUnconfirmed
                         ? 'Повторить'
                         : 'Выйти'
-                      : 'Сохранить'
+                      : kind === 'mailru' && !mailruManual
+                        ? 'Войти в Mail.ru'
+                        : 'Сохранить'
             }}</v-btn
           >
         </div>

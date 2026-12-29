@@ -95,7 +95,7 @@ test('Mail.ru retries use the original job and results are scoped to session and
   const jobs = new Jobs(registry),
     docs = new MailruDocuments(registry, jobs);
   const account = registry.createAccount('mailru', 'Почта');
-  assert.throws(() => docs.enqueue('owner', 'key', account.id, 'Тест'), /cookies/);
+  assert.throws(() => docs.enqueue('owner', 'key', account.id, 'Тест'), /Войдите в выбранный аккаунт Mail.ru/);
   saveMailruProfile(
     registry,
     account.id,

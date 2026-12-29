@@ -8,7 +8,8 @@ import { ApiError } from './errors.js';
 import { publicJob, type JobDefinition } from './jobs.js';
 import { log } from './log.js';
 import type { MaxProfile } from './account-profiles.js';
-import type { MaxWebAction } from './max-web-login.js';
+import type { MailruCredentials } from './mailru-web.js';
+import type { WebAction, WebProvider } from './web-login.js';
 import { requireProfile } from './account-profiles.js';
 import { cookiesText } from './yandex/session.js';
 import { readNodeLog } from './node-log.js';
@@ -213,10 +214,14 @@ export function createApi(panel: Panel) {
     'max-login-confirm': (owner: string, id: string, attempt: string, code: string) =>
       accounts.confirmMaxLogin(owner, id, attempt, code),
     'max-web-start': (owner: string, id: string, phone: string) => accounts.startMaxWeb(owner, id, phone),
-    'max-web-frame': (owner: string, id: string, attempt: string) => accounts.frameMaxWeb(owner, id, attempt),
-    'max-web-input': (owner: string, id: string, attempt: string, action: MaxWebAction) =>
-      accounts.inputMaxWeb(owner, id, attempt, action),
-    'max-web-cancel': (owner: string, id: string, attempt: string) => accounts.cancelMaxWeb(owner, id, attempt),
+    'mailru-web-start': (owner: string, id: string, credentials?: MailruCredentials) =>
+      accounts.startMailruWeb(owner, id, credentials),
+    'web-frame': (owner: string, provider: WebProvider, id: string, attempt: string) =>
+      accounts.frameWeb(owner, provider, id, attempt),
+    'web-input': (owner: string, provider: WebProvider, id: string, attempt: string, action: WebAction) =>
+      accounts.inputWeb(owner, provider, id, attempt, action),
+    'web-cancel': (owner: string, provider: WebProvider, id: string, attempt: string) =>
+      accounts.cancelWeb(owner, provider, id, attempt),
     'mailru-result': (owner: string, id: string, job: string) => mailruDocuments.result(owner, id, job),
     'cups-login': (_owner: string, id: string, email: string, password: string) =>
       accounts.cups.login(id, email, password),

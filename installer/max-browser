@@ -1,12 +1,12 @@
 #!/bin/bash
-# The browser for signing in to MAX: one per connection to /run/openflux-panel/max-browser.sock
+# The browser for signing in to MAX and Mail.ru: one per connection to /run/openflux-panel/max-browser.sock
 # (openflux-max-browser@.service). It runs as a temporary user that cannot read the panel's files,
 # in its own /tmp, with Chromium's sandbox on. The connection is this script's stdin and stdout;
 # Chromium is controlled over it (CDP, --remote-debugging-pipe), so no debugging port is opened,
 # and it quits when the panel closes the connection.
 set -euo pipefail
 export PATH=/usr/bin:/bin
-# The page size the panel shows and clicks on (server/core/max-web-login.ts).
+# The page size the panel shows and clicks on (server/core/web-login.ts).
 WIDTH=760 HEIGHT=750
 for program in /usr/bin/Xvfb /usr/bin/chromium; do
   [[ -x $program ]] || { echo "$program is missing: sudo apt-get install chromium xvfb" >&2; exit 2; }

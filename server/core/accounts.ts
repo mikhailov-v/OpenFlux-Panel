@@ -18,13 +18,13 @@ import { Registry } from './registry.js';
 import { YandexAccount } from './yandex/account.js';
 import { YandexLogin } from './yandex/login.js';
 import { MaxLogin } from './max-login.js';
-import { MaxWebLogin, type MaxWebAction } from './max-web-login.js';
+import type { MailruCredentials } from './mailru-web.js';
+import { WebLogin, type WebProvider, type WebAction } from './web-login.js';
 
 export class Accounts {
   private sessions = new Map<string, YandexAccount>();
   private logins = new Map<string, YandexLogin>();
   private readonly maxLogouts = new Set<string>();
-  private maxWebLogin = new MaxWebLogin();
 
   readonly cups: Cups;
   constructor(
@@ -33,6 +33,7 @@ export class Accounts {
     private jobs: Jobs,
     private ownerValid: (owner: string) => boolean,
     private maxLogin = new MaxLogin(),
+    private webLogin = new WebLogin(),
   ) {
     this.cups = new Cups(registry, jobs);
     for (const name of readdirSync(registry.layout.accounts)) {
@@ -70,12 +71,12 @@ export class Accounts {
   cancelOwner(owner: string) {
     for (const login of this.logins.values()) login.cancelOwner(owner);
     this.maxLogin.cancelOwner(owner);
-    this.maxWebLogin.cancelOwner(owner);
+    this.webLogin.cancelOwner(owner);
   }
   close() {
     for (const login of this.logins.values()) login.close();
     this.maxLogin.close();
-    this.maxWebLogin.close();
+    this.webLogin.close();
   }
 
   handlers(): Record<string, JobHandler> {
@@ -146,6 +147,7 @@ export class Accounts {
     this.assertMailruIdle(id);
     requireProfile(this.registry, id, 'mailru');
     saveMailruProfile(this.registry, id, cookies);
+    this.webLogin.cancel(id);
     return { ok: true };
   }
 
@@ -173,27 +175,35 @@ export class Accounts {
   async startMaxWeb(owner: string, id: string, phone: string) {
     requireProfile(this.registry, id, 'max');
     this.assertUnused(id);
-    return this.maxWebLogin.start(owner, id, phone);
+    return this.webLogin.start(owner, id, phone);
   }
 
-  async frameMaxWeb(owner: string, id: string, attempt: string) {
-    requireProfile(this.registry, id, 'max');
-    this.assertUnused(id);
-    const result = await this.maxWebLogin.frame(owner, id, attempt);
+  startMailruWeb(owner: string, id: string, credentials?: MailruCredentials) {
+    requireProfile(this.registry, id, 'mailru');
+    this.assertMailruIdle(id);
+    return this.webLogin.startMailru(owner, id, credentials);
+  }
+
+  async frameWeb(owner: string, provider: WebProvider, id: string, attempt: string) {
+    requireProfile(this.registry, id, provider);
+    if (provider === 'max') this.assertUnused(id);
+    const result = await this.webLogin.frame(owner, id, attempt, provider);
     if (result.stage !== 'done') return result;
-    this.setMax(id, result.profile);
+    if (!this.ownerValid(owner)) throw new ApiError(401, 'login_required', 'Нужно войти');
+    if ('cookies' in result) this.setMailru(id, result.cookies);
+    else this.setMax(id, result.profile);
     return { stage: 'done' as const };
   }
 
-  async inputMaxWeb(owner: string, id: string, attempt: string, action: MaxWebAction) {
-    requireProfile(this.registry, id, 'max');
-    this.assertUnused(id);
-    return this.maxWebLogin.input(owner, id, attempt, action);
+  inputWeb(owner: string, provider: WebProvider, id: string, attempt: string, action: WebAction) {
+    requireProfile(this.registry, id, provider);
+    if (provider === 'max') this.assertUnused(id);
+    return this.webLogin.input(owner, id, attempt, action, provider);
   }
 
-  cancelMaxWeb(owner: string, id: string, attempt: string) {
-    requireProfile(this.registry, id, 'max');
-    this.maxWebLogin.cancelAttempt(owner, id, attempt);
+  cancelWeb(owner: string, provider: WebProvider, id: string, attempt: string) {
+    requireProfile(this.registry, id, provider);
+    this.webLogin.cancelAttempt(owner, id, attempt);
     return { ok: true };
   }
 
@@ -215,7 +225,7 @@ export class Accounts {
     this.assertUnused(id);
     this.logins.get(id)?.close();
     this.maxLogin.cancel(id);
-    this.maxWebLogin.cancel(id);
+    this.webLogin.cancel(id);
     this.logins.delete(id);
     this.sessions.delete(id);
   }
