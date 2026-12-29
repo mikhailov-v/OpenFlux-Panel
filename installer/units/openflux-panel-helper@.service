@@ -1,0 +1,10 @@
+[Unit]
+Description=OpenFlux panel root helper request
+CollectMode=inactive-or-failed
+[Service]
+ExecStart=/usr/local/libexec/openflux-panel-helper
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=90
+PrivateTmp=yes

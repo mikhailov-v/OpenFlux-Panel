@@ -1,0 +1,10 @@
+[Unit]
+Description=OpenFlux panel IPv4 L3 RST preparation
+After=network-online.target
+Wants=network-online.target
+Before=openflux-node@.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openflux-panel-l3 apply
+[Install]
+WantedBy=multi-user.target

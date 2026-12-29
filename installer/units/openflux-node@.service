@@ -1,0 +1,48 @@
+[Unit]
+Description=OpenFlux managed node %i
+After=network-online.target openflux-panel-l3.service
+Wants=network-online.target
+[Service]
+User=openflux
+Group=openflux
+ExecStart=/usr/local/libexec/openflux-panel-node %i
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+# A node uses about 50 MB. A leaking engine is restarted alone instead of taking the memory of the
+# board; Go collects garbage harder before that. Swap counts too: on Armbian it is compressed RAM.
+MemoryMax=256M
+MemorySwapMax=64M
+Environment=GOMEMLIMIT=224MiB
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# Of the installation the engine sees its own node directory, the engines and the account files.
+ProtectSystem=strict
+ProtectHome=yes
+TemporaryFileSystem=@ROOT@
+BindPaths=@ROOT@/data/nodes/%i
+BindReadOnlyPaths=@ROOT@/runtime/engines -@ROOT@/data/accounts
+RuntimeDirectory=openflux-node/%i
+RuntimeDirectoryMode=0700
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# L3 mode sends through raw IPv4 sockets; the launcher asks the kernel for the route (netlink).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+[Install]
+WantedBy=multi-user.target

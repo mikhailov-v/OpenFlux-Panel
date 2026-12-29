@@ -1,0 +1,224 @@
+#!/usr/bin/python3 -I
+"""Restore a panel data archive. Only systemd control and reading the source need root."""
+import argparse
+import fcntl
+import gzip
+import json
+import os
+from pathlib import Path, PurePosixPath
+import pwd
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from urllib.parse import urlsplit
+
+PANEL = 'openflux-panel.service'
+UNIT = re.compile(r'openflux-node@[a-f0-9]{32}\.service')
+USER = 'openflux'
+CONFIG = Path('/etc/openflux-panel.conf')
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def extract(stream, stage):
+    """Run as openflux. Never allow a link to be a parent during extraction."""
+    raw = stage / 'unpacked'
+    raw.mkdir(mode=0o700)
+    links = {}
+    seen = set()
+    with gzip.GzipFile(fileobj=stream) as gz:
+        with tarfile.open(fileobj=gz, mode='r|') as archive:
+            for entry in archive:
+                path = PurePosixPath(entry.name)
+                require(not path.is_absolute() and '..' not in path.parts and path not in seen,
+                        'Недопустимый или повторный путь в архиве')
+                seen.add(path)
+                dest = raw / path
+                if entry.isdir():
+                    dest.mkdir(parents=True, exist_ok=True)
+                elif entry.isfile():
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.extractfile(entry) as source, dest.open('xb') as output:
+                        shutil.copyfileobj(source, output)
+                else:
+                    require(entry.issym() and re.fullmatch(r'(data/)?nodes/[0-9a-f]{32}/(current|engine)', str(path)),
+                            'Неожиданная ссылка или тип файла')
+                    links[dest] = entry.linkname
+        # Reach the gzip trailer, including the CRC, even if tar ended earlier.
+        while gz.read(65536):
+            pass
+    for dest, target in links.items():
+        dest.symlink_to(target)
+    if (raw / 'data').exists():
+        require(list(raw.iterdir()) == [raw / 'data'], 'Смешаны два формата резервной копии')
+        raw = raw / 'data'
+    require((raw / 'panel.sqlite3').is_file() and (raw / 'password.json').is_file()
+            and not (raw / 'data').exists(), 'Не найдена база или пароль на ожидаемом уровне')
+    raw.rename(stage / 'data')
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def output(*args):
+    return run(*args, stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+def service(unit):
+    lines = output('systemctl', 'show', unit, '-p', 'ActiveState,UnitFileState,MainPID,Environment')
+    return dict(line.split('=', 1) for line in lines.splitlines())
+
+
+def node_units():
+    units = set()
+    for command in ('list-units', 'list-unit-files'):
+        lines = output('systemctl', command, '--all', '--plain', '--no-legend', 'openflux-node@*.service')
+        for line in lines.splitlines():
+            name = line.split()[0]
+            if UNIT.fullmatch(name):
+                units.add(name)
+    # Template instances may have only a wants symlink and no loaded unit.
+    for folder in ('/etc/systemd/system', '/run/systemd/system'):
+        for suffix in ('wants', 'requires'):
+            for link in Path(folder).glob(f'*.{suffix}/openflux-node@*.service'):
+                if UNIT.fullmatch(link.name):
+                    units.add(link.name)
+    return sorted(units)
+
+
+def stopped(unit):
+    state = service(unit)
+    require(state['ActiveState'] in ('inactive', 'failed') and state['MainPID'] == '0',
+            'Не подтверждена остановка ' + unit)
+    return state
+
+
+def health():
+    env = dict(item.split('=', 1) for item in shlex.split(service(PANEL)['Environment']))
+    addr = env.get('PANEL_HOST') or '127.0.0.1'
+    if addr == '0.0.0.0':
+        addr = '127.0.0.1'
+    port = env['PANEL_PORT']
+    host = urlsplit(env.get('PANEL_ORIGIN', '')).netloc or '127.0.0.1:' + port
+    for _ in range(30):
+        try:
+            body = output('curl', '-fs', '--noproxy', '*', '--max-time', '2', '-H', 'Host: ' + host,
+                          'http://' + addr + ':' + port + '/api/health')
+            result = json.loads(body)
+            state = service(PANEL)
+            if (state['ActiveState'] == 'active' and result['status'] == 'ok'
+                    and str(result['pid']) == state['MainPID']):
+                return
+        except (ValueError, KeyError, subprocess.CalledProcessError):
+            pass
+        time.sleep(1)
+    raise RuntimeError('Панель не прошла проверку после запуска')
+
+
+def as_user(*args, **kwargs):
+    run('runuser', '-u', USER, '--', *args, **kwargs)
+
+
+def start_panel():
+    # Several validations or an unsuccessful activation can exhaust systemd's start limit.
+    run('systemctl', 'reset-failed', PANEL)
+    run('systemctl', 'start', PANEL)
+    health()
+
+
+def switch(root, stage):
+    current = root / 'data'
+    previous = root / ('data.before-restore-' + stage.name.split('-')[-1])
+    require(not previous.exists() and not previous.is_symlink(), 'Каталог для старых данных уже существует')
+    was_active = service(PANEL)['ActiveState'] == 'active'
+    saved = {}
+    moved = installed = False
+    try:
+        run('systemctl', 'stop', PANEL)
+        stopped(PANEL)
+        for unit in node_units():
+            state = service(unit)
+            require(state['ActiveState'] in ('active', 'inactive', 'failed')
+                    and state['UnitFileState'] in ('enabled', 'disabled', 'enabled-runtime'),
+                    'Проверьте состояние службы ' + unit)
+            saved[unit] = (state['ActiveState'] == 'active', state['UnitFileState'])
+        for unit, (_, enabled) in saved.items():
+            run('systemctl', 'stop', unit)
+            if enabled != 'disabled':
+                run('systemctl', 'disable', *(['--runtime'] if enabled == 'enabled-runtime' else []), unit)
+        for unit in set(saved).union(node_units()):
+            require(stopped(unit)['UnitFileState'] == 'disabled', 'Остался автозапуск ' + unit)
+        as_user('mv', '-T', current, previous)
+        moved = True
+        as_user('mv', '-T', stage / 'data', current)
+        installed = True
+        start_panel()
+    except BaseException:
+        print('Восстанавливаю прежние данные и службы.', file=sys.stderr)
+        if installed:
+            run('systemctl', 'stop', PANEL)
+            stopped(PANEL)
+            as_user('mv', '-T', current, stage / 'data')
+        if moved:
+            as_user('mv', '-T', previous, current)
+        for unit, (active, enabled) in saved.items():
+            if enabled != 'disabled':
+                run('systemctl', 'enable', *(['--runtime'] if enabled == 'enabled-runtime' else []), unit)
+            if active:
+                run('systemctl', 'reset-failed', unit)
+                run('systemctl', 'start', unit)
+        if was_active:
+            start_panel()
+        raise
+    print('Панель восстановлена. Запустите нужные ноды вручную. Прежние данные в', previous)
+
+
+def main():
+    os.umask(0o077)
+    os.environ['PATH'] = '/usr/sbin:/usr/bin:/sbin:/bin'
+    if len(sys.argv) == 3 and sys.argv[1] == '--extract' and os.geteuid() != 0:
+        extract(sys.stdin.buffer, Path(sys.argv[2]))
+        return
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--check', action='store_true', help='только проверить архив')
+    parser.add_argument('archive', type=Path)
+    args = parser.parse_args()
+    require(os.geteuid() == 0, 'Запустите через sudo')
+    lock = Path('/run/openflux-panel-installer')
+    lock.mkdir(mode=0o700, exist_ok=True)
+    with (lock / 'lock').open('w') as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        require(service('openflux-panel-update.service')['ActiveState'] in ('inactive', 'failed'),
+                'Идёт обновление панели')
+        require(not CONFIG.is_symlink() and CONFIG.stat().st_uid == 0, 'Проверьте конфигурацию установки')
+        path, user = CONFIG.read_text().splitlines()
+        root = Path(path)
+        require(user == USER and root.resolve(strict=True) == root and root.stat().st_uid == pwd.getpwnam(USER).pw_uid
+                and (root / 'data').is_dir() and not (root / 'data').is_symlink(), 'Проверьте каталог установки')
+        node, = (root / 'runtime').glob('node-v*-linux-*/bin/node')
+        require(args.archive.is_file(), 'Укажите файл резервной копии')
+        stage = Path(output('runuser', '-u', USER, '--', 'mktemp', '-d', root / '.restore-XXXXXXXX'))
+        require(stage.parent == root and re.fullmatch(r'\.restore-[a-zA-Z0-9]{8}', stage.name), 'Неверный каталог')
+        try:
+            with args.archive.open('rb') as stream:
+                as_user('/usr/bin/python3', '-I', Path(__file__).absolute(), '--extract', stage, stdin=stream)
+            as_user(node, root / 'app/current/dist/server/restore-cli.js', stage, root)
+            if not args.check:
+                switch(root, stage)
+        finally:
+            as_user('rm', '-rf', '--', stage)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, tarfile.TarError, EOFError) as error:
+        sys.exit('Ошибка восстановления. ' + str(error))

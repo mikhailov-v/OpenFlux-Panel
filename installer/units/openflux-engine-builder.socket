@@ -1,0 +1,12 @@
+[Unit]
+Description=OpenFlux local compiler
+[Socket]
+ListenStream=/run/openflux-panel/engine-builder.sock
+SocketUser=root
+SocketGroup=openflux
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=1
+[Install]
+WantedBy=sockets.target

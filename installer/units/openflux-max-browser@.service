@@ -1,0 +1,33 @@
+[Unit]
+Description=OpenFlux MAX sign-in browser session
+CollectMode=inactive-or-failed
+[Service]
+ExecStart=/usr/local/libexec/openflux-max-browser
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+DynamicUser=yes
+# The panel's session lasts ten minutes; the browser cannot outlive it by much.
+RuntimeMaxSec=900
+# Its own limit: a heavy page stops the browser, never the panel.
+MemoryMax=640M
+TasksMax=512
+InaccessiblePaths=-@ROOT@
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Chromium's sandbox puts its renderers in user, PID and network namespaces.
+RestrictNamespaces=user pid net
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077

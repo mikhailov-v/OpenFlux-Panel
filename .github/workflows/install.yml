@@ -1,0 +1,52 @@
+name: Installation
+
+# Installs, updates and removes the panel on clean systems. Runs only for changes that can affect it.
+on:
+  push:
+    branches: [main, 'feature/**']
+    paths:
+      - '.github/workflows/install.yml'
+      - 'installer/**'
+      - 'server/**'
+      - 'shared/**'
+      - 'tools/**'
+      - 'package.json'
+      - 'package-lock.json'
+  pull_request:
+    paths:
+      - '.github/workflows/install.yml'
+      - 'installer/**'
+      - 'server/**'
+      - 'shared/**'
+      - 'tools/**'
+      - 'package.json'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:trixie', 'ubuntu:26.04']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run release:prepare
+      - run: tools/make-installer.sh
+      - run: python3 tools/test-install.py ${{ matrix.image }}

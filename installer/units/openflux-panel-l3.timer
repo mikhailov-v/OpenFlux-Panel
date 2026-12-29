@@ -1,0 +1,8 @@
+[Unit]
+Description=Recheck OpenFlux L3 after route/firewall changes
+[Timer]
+OnBootSec=30
+OnUnitInactiveSec=30
+Unit=openflux-panel-l3.service
+[Install]
+WantedBy=timers.target

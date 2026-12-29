@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenFlux experimental engine build
+CollectMode=inactive-or-failed
+[Service]
+ExecStart=/usr/local/libexec/openflux-engine-builder
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+DynamicUser=yes
+InaccessiblePaths=-@ROOT@
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RuntimeMaxSec=3600
+MemoryMax=640M
+CPUQuota=100%
+Nice=15
+TasksMax=128
+UMask=0077

@@ -1,0 +1,38 @@
+#!/bin/bash
+# Runs in its own systemd unit, independent of the panel and its helper socket.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+current=@VERSION@
+[[ $# == 1 && $1 =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || exit 2
+target=$1
+status() {
+  printf '%s %s\n' "$target" "$1" > /run/openflux-panel-update.tmp
+  chmod 644 /run/openflux-panel-update.tmp
+  mv -fT /run/openflux-panel-update.tmp /run/openflux-panel-update
+}
+work=
+finish() {
+  if (( $? != 0 )); then status failed; fi
+  [[ -z "$work" ]] || rm -rf -- "$work"
+}
+trap finish EXIT
+status downloading
+# Let the helper acknowledge the request only once the job guard can see our state.
+if [[ -n ${NOTIFY_SOCKET:-} ]]; then
+  systemd-notify --ready
+  unset NOTIFY_SOCKET
+fi
+dpkg --compare-versions "$target" gt "$current"
+work=$(mktemp -d /tmp/openflux-update.XXXXXXXX)
+cd "$work"
+# Only the stable release from this repository. No user-supplied path or URL.
+url=https://github.com/mikhailov-v/OpenFlux-Panel/releases/latest/download
+for file in install.sh.sha256 install.sh; do
+  curl --proto '=https' --proto-redir '=https' -fsSL --max-time 180 --retry 2 -o "$file" "$url/$file"
+done
+digest=$(cat install.sh.sha256)
+[[ $digest =~ ^[0-9a-f]{64}$ ]]
+echo "$digest  install.sh" | sha256sum --status -c -
+status installing
+bash install.sh --update "$target"
+status done
