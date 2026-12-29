@@ -3,7 +3,7 @@
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 [[ $# == 1 ]] || exit 2
-case "$1" in status|prepare|apply) ;; *) exit 2;; esac
+case "$1" in status|prepare|apply|remove) ;; *) exit 2;; esac
 TAG=openflux-panel-l3
 UNIT=openflux-panel-l3
 valid_ip() {
@@ -21,6 +21,17 @@ address() {
   printf '%s' "$value"
 }
 rule() { iptables -w 5 "$1" OUTPUT -s "$2/32" -p tcp --tcp-flags RST RST -m comment --comment "$TAG" -j DROP; }
+# Remove only our exact tagged rule for every address but the given one.
+# No table/chain flush, no deletion of legacy or administrator rules.
+prune() {
+  local old
+  while read -r old; do
+    old=${old%/32}
+    valid_ip "$old" || continue
+    [[ "$old" != "$1" ]] || continue
+    while rule -C "$old" 2>/dev/null; do rule -D "$old"; done
+  done < <(iptables -w 5 -S OUTPUT | awk -v tag="$TAG" '$0 ~ tag {for(i=1;i<NF;i++)if($i=="-s")print $(i+1)}')
+}
 capable() {
   local ambient bounding
   ambient=$(systemctl show openflux-node@00000000000000000000000000000000.service -p AmbientCapabilities --value)
@@ -40,17 +51,15 @@ elif [[ "$1" == apply ]]; then
   flock -w 10 9
   CURRENT=$(address)
   rule -C "$CURRENT" 2>/dev/null || rule -I "$CURRENT"
-  # Remove only our exact tagged rule for old addresses, after installing the new one.
-  # No table/chain flush, no deletion of legacy or administrator rules.
-  while read -r OLD; do
-    OLD=${OLD%/32}
-    valid_ip "$OLD" || continue
-    [[ "$OLD" != "$CURRENT" ]] || continue
-    while rule -C "$OLD" 2>/dev/null; do rule -D "$OLD"; done
-  done < <(iptables -w 5 -S OUTPUT | awk -v tag="$TAG" '$0 ~ tag {for(i=1;i<NF;i++)if($i=="-s")print $(i+1)}')
+  # Old addresses go after the new one is in place.
+  prune "$CURRENT"
   printf '%s\n' "$CURRENT" > /run/openflux-panel-l3/.address-new
   chmod 644 /run/openflux-panel-l3/.address-new
   mv -f /run/openflux-panel-l3/.address-new /run/openflux-panel-l3/address
+  exit 0
+elif [[ "$1" == remove ]]; then
+  # For openflux-panel-uninstall, which has stopped the timer; the panel's helper never passes it.
+  if command -v iptables >/dev/null; then prune ''; fi
   exit 0
 fi
 AVAILABLE=false CAP=false RULE=false PERSIST=false TIMER=false

@@ -1,0 +1,137 @@
+#!/bin/bash
+# Remove the panel, its nodes and everything installer/install.sh put on the system.
+# Installed as /usr/local/sbin/openflux-panel-uninstall. An interrupted removal can be repeated:
+# the configuration naming the installation goes last.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CONFIG=/etc/openflux-panel.conf
+UNITS=/etc/systemd/system
+USER_NAME=openflux
+# The same files as FILES in installer/install.sh (tools/test-release.py compares them).
+FILES=(
+  "$UNITS/openflux-panel.service"
+  "$UNITS/openflux-node@.service"
+  "$UNITS/openflux-panel-l3.service"
+  "$UNITS/openflux-panel-l3.timer"
+  "$UNITS/openflux-panel-helper.socket"
+  "$UNITS/openflux-panel-helper@.service"
+  "$UNITS/openflux-max-browser.socket"
+  "$UNITS/openflux-max-browser@.service"
+  "$UNITS/openflux-engine-builder.socket"
+  "$UNITS/openflux-engine-builder@.service"
+  /usr/local/libexec/openflux-panel-node
+  /usr/local/libexec/openflux-panel-helper
+  /usr/local/libexec/openflux-panel-update
+  /usr/local/libexec/openflux-max-browser
+  /usr/local/libexec/openflux-engine-builder
+  /usr/local/sbin/openflux-panel-ctl
+  /usr/local/sbin/openflux-panel-l3
+  /usr/local/sbin/openflux-panel-uninstall
+  "$CONFIG"
+)
+
+fail() { echo "$*" >&2; exit 1; }
+usage() {
+  echo 'Использование: sudo openflux-panel-uninstall [--yes] [--no-backup]'
+  echo '  --yes        не спрашивать подтверждение'
+  echo '  --no-backup  не сохранять копию данных в /root'
+}
+# Running nodes and the ones only enabled for the next boot.
+node_units() {
+  {
+    systemctl list-units --all --plain --no-legend 'openflux-node@*.service' | awk '{print $1}'
+    find "$UNITS" -path '*.wants/openflux-node@*.service' -printf '%f\n'
+  } | sort -u
+}
+
+# Bash reads a script as it runs: a function is read whole, so the script can delete its own file.
+main() {
+  local yes=false backup=true root unit answer archive=
+  local -a settings nodes
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --yes) yes=true ;;
+      --no-backup) backup=false ;;
+      --help) usage; exit 0 ;;
+      *) usage >&2; exit 2 ;;
+    esac
+    shift
+  done
+  [[ $EUID == 0 ]] || fail 'Запустите команду через sudo или от root.'
+  [[ -f "$CONFIG" && ! -L "$CONFIG" && $(stat -c %u "$CONFIG") == 0 ]] || fail 'Панель не установлена.'
+  mapfile -t settings < "$CONFIG"
+  root=${settings[0]:-}
+  # The directory is deleted below: accept only what the installer could have created.
+  [[ "$root" =~ ^/[A-Za-z0-9_./-]+$ && "$(realpath -m "$root")" == "$root" && ${settings[1]:-} == "$USER_NAME" ]] ||
+    fail "Неожиданное содержимое $CONFIG. Ничего не удалено."
+  case "$root" in / | /usr | /etc | /var | /var/lib | /home | /home/* | /root | /root/*) fail "Неожиданный каталог панели: $root. Ничего не удалено." ;; esac
+  if [[ -e "$root" ]]; then
+    [[ -d "$root" && $(stat -c %U "$root") == "$USER_NAME" ]] || fail "Каталог $root не принадлежит панели. Ничего не удалено."
+  fi
+
+  install -d -o root -g root -m 700 /run/openflux-panel-installer
+  exec 9>/run/openflux-panel-installer/lock
+  flock -n 9 || fail 'Сейчас идёт установка или обновление панели. Повторите позже.'
+  case $(systemctl show openflux-panel-update.service -p ActiveState --value) in
+    inactive | failed) ;;
+    *) fail 'Сейчас идёт обновление панели. Повторите позже.' ;;
+  esac
+
+  echo "Будут удалены панель, все её ноды, движки, аккаунты и каталог $root."
+  if [[ "$backup" == true ]]; then
+    echo 'Перед удалением копия данных с ключами нод и данными входа сохранится в /root.'
+  else
+    echo 'Копия данных НЕ сохранится: ключи нод и данные входа будет не восстановить.'
+  fi
+  if [[ "$yes" != true ]]; then
+    [[ -t 0 ]] || fail 'Нужно подтверждение: запустите команду в терминале или добавьте --yes.'
+    read -rp 'Удалить OpenFlux Panel? [y/N] ' answer
+    [[ "$answer" == y || "$answer" == Y ]] || { echo 'Ничего не удалено.'; exit 0; }
+  fi
+
+  # SQLite is copied with the panel stopped. The archive has the layout of the one downloaded
+  # from the panel, so docs/recovery.md applies to it. Nothing is removed until it is complete.
+  if [[ -e "$UNITS/openflux-panel.service" ]]; then systemctl stop openflux-panel.service; fi
+  if [[ "$backup" == true && -d "$root/data" ]]; then
+    archive=/root/openflux-panel-backup-$(date +%Y%m%d-%H%M%S).tar.gz
+    if ! (umask 077; set -o noclobber; runuser -u "$USER_NAME" -- tar -C "$root/data" -czf - . > "$archive"); then
+      rm -f -- "$archive"
+      systemctl start openflux-panel.service || true
+      fail 'Не удалось сохранить копию данных. Ничего не удалено, панель запущена снова.'
+    fi
+    echo "Копия данных: $archive"
+  fi
+
+  for unit in openflux-panel.service openflux-panel-l3.timer openflux-panel-l3.service \
+    openflux-panel-helper.socket openflux-max-browser.socket openflux-engine-builder.socket; do
+    [[ ! -e "$UNITS/$unit" ]] || systemctl disable --now --quiet "$unit"
+  done
+  systemctl stop 'openflux-panel-helper@*' 'openflux-max-browser@*' 'openflux-engine-builder@*'
+  # Listed only now: the panel could start a node until it was stopped.
+  mapfile -t nodes < <(node_units)
+  (( ${#nodes[@]} == 0 )) || systemctl disable --now --quiet "${nodes[@]}"
+  if [[ -x /usr/local/sbin/openflux-panel-l3 ]]; then /usr/local/sbin/openflux-panel-l3 remove; fi
+
+  if [[ -d "$root" ]]; then
+    # Never follows links or crosses into another file system.
+    find "$root" -xdev -depth -mindepth 1 -delete
+    rmdir -- "$root" 2>/dev/null || echo "Пустой каталог $root остался: возможно, это точка монтирования." >&2
+  fi
+  # Only the account the installer created, not somebody's own user of the same name.
+  if [[ $(getent passwd "$USER_NAME" | cut -d: -f5) == 'OpenFlux panel' ]]; then
+    userdel "$USER_NAME" || echo "Не удалось удалить пользователя $USER_NAME." >&2
+  fi
+  rm -rf -- /run/openflux-panel /run/openflux-node /run/openflux-panel-l3 \
+    /run/openflux-panel-update /run/openflux-panel-update.tmp /run/openflux-panel-installer
+  rm -f -- "${FILES[@]}"
+  systemctl daemon-reload
+  systemctl reset-failed 'openflux-*' 2>/dev/null || true
+
+  echo 'OpenFlux Panel удалена.'
+  if compgen -G '/root/openflux-data-*.tgz' >/dev/null; then
+    echo 'В /root остались копии, сделанные при обновлениях: openflux-data-*.tgz. В них тоже есть ключи и данные входа.'
+  fi
+  echo 'Системные пакеты остались. Если браузер больше не нужен: sudo apt-get remove chromium xvfb'
+  exit 0
+}
+main "$@"

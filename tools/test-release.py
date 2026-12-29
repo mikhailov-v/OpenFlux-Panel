@@ -3,6 +3,7 @@
 import hashlib
 import io
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -11,7 +12,8 @@ import unittest
 
 FILES = ['release/openflux-panel.tar.gz', 'release/BUILD.json', 'installer/install-release.sh',
          'installer/install.sh', 'installer/node-launcher', 'installer/panel-ctl', 'installer/l3-ctl',
-         'installer/root-helper', 'installer/max-browser', 'installer/engine-builder', 'installer/panel-update']
+         'installer/root-helper', 'installer/max-browser', 'installer/engine-builder', 'installer/panel-update',
+         'installer/panel-uninstall']
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
@@ -85,6 +87,7 @@ apt-get() { echo "$DEBIAN_FRONTEND $*"; }
         for missing, candidate, expected in [
             ('chromium xvfb fonts-liberation', '156.0', [update, install + 'chromium xvfb fonts-liberation']),
             ('curl xvfb', '156.0', [update, install + 'curl xvfb']),
+            ('libatomic1', '156.0', [update, install + 'libatomic1']),
             ('', '156.0', []),
             ('curl chromium xvfb', '(none)', [update, install + 'curl']),
         ]:
@@ -93,6 +96,25 @@ apt-get() { echo "$DEBIAN_FRONTEND $*"; }
                                         env={'MISSING': missing, 'CANDIDATE': candidate}, check=True)
                 self.assertEqual(result.stdout.splitlines(), expected)
                 self.assertEqual('MAX' in result.stderr, candidate == '(none)')
+
+    def test_uninstall_removes_every_installed_file(self):
+        installer = Path('installer/install.sh').read_text()
+        uninstaller = Path('installer/panel-uninstall').read_text()
+        def files(source, start):
+            block = source[source.index(start):]
+            block = block[:block.index(')')+1]
+            names = '\n'.join(re.findall(r'^(?:[A-Z]+_SOCKET|CONFIG|UNITS)=.*$', source, re.M))
+            return subprocess.run(['bash', '-c', names + '\n' + block + '\nprintf "%s\\n" "${FILES[@]}" | sort'],
+                                  text=True, capture_output=True, check=True).stdout.splitlines()
+        self.assertEqual(files(uninstaller, 'FILES=('), files(installer, 'FILES=('))
+        # Every file installed outside the installation directory is in the list the rollback uses.
+        for path in re.findall(r'^install -o root .* "?(/\S+?)"?$', installer, re.M):
+            if '$' not in path: self.assertIn(path, files(installer, 'FILES=('))
+
+    def test_uninstall_refuses_unknown_options(self):
+        for args in (['--force'], ['--yes', '/']):
+            self.assertEqual(subprocess.run(['bash', 'installer/panel-uninstall', *args],
+                                            capture_output=True).returncode, 2)
 
     def test_intact_without_node_or_root(self):
         self.check(True)

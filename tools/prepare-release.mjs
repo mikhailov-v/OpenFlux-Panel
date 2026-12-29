@@ -20,6 +20,7 @@ const files = [
   'installer/max-browser',
   'installer/engine-builder',
   'installer/panel-update',
+  'installer/panel-uninstall',
 ];
 writeFileSync(
   'release/SHA256SUMS',

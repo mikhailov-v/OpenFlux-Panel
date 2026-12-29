@@ -100,7 +100,8 @@ AVAILABLE=$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')
 install_dependencies() {
   local package
   local -a missing=() browser=()
-  for package in curl ca-certificates xz-utils iptables iproute2; do
+  # The Node.js build from nodejs.org needs libatomic1, which a minimal system lacks.
+  for package in curl ca-certificates xz-utils iptables iproute2 libatomic1; do
     dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed' || missing+=("$package")
   done
   for package in chromium xvfb fonts-liberation; do
@@ -168,7 +169,7 @@ sed "s/^current=@VERSION@$/current=$VERSION/" "$HERE/panel-update" > "$TEMP/pane
 HELPER_SOCKET=openflux-panel-helper.socket
 BROWSER_SOCKET=openflux-max-browser.socket
 BUILDER_SOCKET=openflux-engine-builder.socket
-FILES=(/etc/openflux-panel.conf /usr/local/libexec/openflux-panel-node /usr/local/sbin/openflux-panel-ctl /etc/systemd/system/openflux-panel.service /etc/systemd/system/openflux-node@.service /usr/local/sbin/openflux-panel-l3 /etc/systemd/system/openflux-panel-l3.service /etc/systemd/system/openflux-panel-l3.timer /usr/local/libexec/openflux-panel-helper "/etc/systemd/system/$HELPER_SOCKET" /etc/systemd/system/openflux-panel-helper@.service /usr/local/libexec/openflux-max-browser "/etc/systemd/system/$BROWSER_SOCKET" /etc/systemd/system/openflux-max-browser@.service /usr/local/libexec/openflux-engine-builder "/etc/systemd/system/$BUILDER_SOCKET" /etc/systemd/system/openflux-engine-builder@.service /usr/local/libexec/openflux-panel-update)
+FILES=(/etc/openflux-panel.conf /usr/local/libexec/openflux-panel-node /usr/local/sbin/openflux-panel-ctl /etc/systemd/system/openflux-panel.service /etc/systemd/system/openflux-node@.service /usr/local/sbin/openflux-panel-l3 /etc/systemd/system/openflux-panel-l3.service /etc/systemd/system/openflux-panel-l3.timer /usr/local/libexec/openflux-panel-helper "/etc/systemd/system/$HELPER_SOCKET" /etc/systemd/system/openflux-panel-helper@.service /usr/local/libexec/openflux-max-browser "/etc/systemd/system/$BROWSER_SOCKET" /etc/systemd/system/openflux-max-browser@.service /usr/local/libexec/openflux-engine-builder "/etc/systemd/system/$BUILDER_SOCKET" /etc/systemd/system/openflux-engine-builder@.service /usr/local/libexec/openflux-panel-update /usr/local/sbin/openflux-panel-uninstall)
 for i in "${!FILES[@]}"; do [[ ! -e ${FILES[$i]} ]] || cp -a "${FILES[$i]}" "$TEMP/old-$i"; done
 OLD_LINK=$(readlink "$ROOT/app/current" || true)
 OLD_ACTIVE=$(systemctl is-active openflux-panel.service || true)
@@ -233,6 +234,7 @@ install -d -m 755 /usr/local/libexec
 install -o root -g root -m 755 "$HERE/node-launcher" /usr/local/libexec/openflux-panel-node
 install -o root -g root -m 755 "$HERE/panel-ctl" /usr/local/sbin/openflux-panel-ctl
 install -o root -g root -m 755 "$HERE/l3-ctl" /usr/local/sbin/openflux-panel-l3
+install -o root -g root -m 755 "$HERE/panel-uninstall" /usr/local/sbin/openflux-panel-uninstall
 install -o root -g root -m 755 "$TEMP/panel-update" /usr/local/libexec/openflux-panel-update
 install -o root -g root -m 755 "$HERE/root-helper" /usr/local/libexec/openflux-panel-helper
 install -o root -g root -m 755 "$HERE/max-browser" /usr/local/libexec/openflux-max-browser
@@ -411,6 +413,11 @@ ExecStart=/usr/local/libexec/openflux-panel-node %i
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
+# A node uses about 50 MB. A leaking engine is restarted alone instead of taking the memory of the
+# board; Go collects garbage harder before that. Swap counts too: on Armbian it is compressed RAM.
+MemoryMax=256M
+MemorySwapMax=64M
+Environment=GOMEMLIMIT=224MiB
 AmbientCapabilities=CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_RAW
 NoNewPrivileges=yes

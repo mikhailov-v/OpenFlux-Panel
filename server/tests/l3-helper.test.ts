@@ -75,4 +75,8 @@ json.dump(s,open(p,'w'));sys.exit(code)
   writeFileSync(state, JSON.stringify(data));
   await assert.rejects(invoke('apply'));
   assert.deepEqual(parseOwn<StubState>(readFileSync(state, 'utf8')).rules, data.rules);
+  // Uninstalling takes every rule of ours, for any address and without a route, and nothing else.
+  await invoke('remove');
+  assert.deepEqual(parseOwn<StubState>(readFileSync(state, 'utf8')).rules, [foreign]);
+  await invoke('remove');
 });

@@ -22,7 +22,7 @@ done
 cd "$REPO"
 # Require the complete fixed manifest, not an arbitrary list of paths supplied
 # by an archive. These sums detect corruption/mixed versions, not authenticity.
-FILES=(release/openflux-panel.tar.gz release/BUILD.json installer/install-release.sh installer/install.sh installer/node-launcher installer/panel-ctl installer/l3-ctl installer/root-helper installer/max-browser installer/engine-builder installer/panel-update)
+FILES=(release/openflux-panel.tar.gz release/BUILD.json installer/install-release.sh installer/install.sh installer/node-launcher installer/panel-ctl installer/l3-ctl installer/root-helper installer/max-browser installer/engine-builder installer/panel-update installer/panel-uninstall)
 [[ -f release/SHA256SUMS ]] || { echo 'No prepared release in this checkout; see docs/install.md' >&2; exit 2; }
 mapfile -t SUMS < release/SHA256SUMS
 [[ ${#SUMS[@]} == ${#FILES[@]} ]] || { echo 'Incomplete release manifest' >&2; exit 2; }
