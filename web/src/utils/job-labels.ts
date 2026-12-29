@@ -1,0 +1,32 @@
+import { engineErrorMessages } from '../../../shared/engine-errors';
+
+export { states, operations } from '../../../shared/job-labels';
+export const progressMessages: Record<string, string> = {
+  ...engineErrorMessages,
+  queued: 'Ожидает своей очереди',
+  working: 'Выполняется на устройстве',
+  operation_failed: 'Операция не завершена. Проверьте подключение и состояние устройства перед повтором.',
+  session_expired: 'Сессия закончилась до начала действия. Войдите и повторите запрос.',
+  toolchain: 'Загрузка и проверка Go',
+  sources: 'Загрузка исходников OpenFlux',
+  compiling: 'Компиляция OpenFlux на устройстве',
+  replacing: 'Замена экспериментального движка и удаление подтверждённых нод',
+  downloading: 'Загрузка и проверка контрольной суммы',
+  publishing: 'Сохранение проверенного движка',
+  resource_preflight_failed: 'Проверка входа в сервис не прошла; создание ресурса не начиналось.',
+  account_operation_failed: 'Вход не обновлён. Проверьте аккаунт и остановленные ноды.',
+  checking_identity: 'Проверка аккаунта Яндекса',
+  creating_resource: 'Создание ресурса',
+  publishing_resource: 'Настройка доступа по ссылке',
+  checking_guest: 'Проверка гостевого доступа',
+  resource_ready: 'Ресурс готов',
+  start_failed: 'Не удалось запустить. Нода остановлена, файлы сохранены.',
+  update_reverted: 'Изменение отменено, прежняя конфигурация восстановлена.',
+  external_edit: 'Файлы изменены вне панели. Проверьте их перед продолжением.',
+  result_unknown: 'Результат требует проверки перед повтором.',
+  node_operation_failed: 'Не удалось завершить действие.',
+  previous_start_failed: 'Не удалось запустить прежнюю версию. Нода остановлена.',
+  result_reviewed: 'Проверка завершена, объект снова доступен. Убедитесь в результате перед повтором.',
+  reconciled: 'Результат проверен: действие было выполнено.',
+  unsupported_operation: 'Эта версия панели не умеет выполнять такое действие.',
+};

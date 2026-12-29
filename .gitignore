@@ -1,0 +1,42 @@
+# Dependencies and build output
+/node_modules/
+/dist/
+/web/dist/
+/artifacts/
+# Built by npm run release:prepare; installed with tools/deploy.sh
+/release/
+
+# Test output
+/test-results/
+/playwright-report/
+/coverage/
+
+# Editors and OS
+/.idea/
+/.vscode/
+.DS_Store
+
+# Python (release check and operator tools)
+__pycache__/
+*.pyc
+/.venv/
+
+# Managed installation state and upstream checkout (multi-node panel)
+/data/
+/runtime/
+/app/
+/.panel-lock/
+/.panel-gate/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Secrets that must never be committed: keys, cookies and client QR codes
+config.json
+*.key
+*cookies*.txt
+cookies-yandex.json
+*.png
+# Screenshots of the user guide: a demo panel, no secrets
+!/docs/guide/images/*/*.png
