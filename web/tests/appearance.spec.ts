@@ -74,6 +74,15 @@ for (const colorScheme of ['light', 'dark'] as const)
       expect(await restart.evaluate((e) => getComputedStyle(e).outlineStyle)).toBe('solid');
       expect(errors).toEqual([]);
     });
+test('the menu header lines up with the page header on a desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await fixture(page);
+  await page.goto('/nodes');
+  await expect(page.getByRole('heading', { name: 'Ноды', level: 1 })).toBeVisible();
+  const bottom = (selector: string) =>
+    page.locator(selector).evaluate((element) => element.getBoundingClientRect().bottom);
+  expect(await bottom('.panel-brand')).toBe(await bottom('.v-app-bar'));
+});
 test('theme stays dark with light OS and previous saved choice', async ({ page }) => {
   await fixture(page);
   await page.emulateMedia({ colorScheme: 'light' });

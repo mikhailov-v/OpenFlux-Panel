@@ -40,7 +40,8 @@ html,
 .panel-brand {
   display: flex;
   align-items: center;
-  height: 76px;
+  /* Matches the app bar: 56px "comfortable" content plus its 1px top and bottom borders. */
+  height: 58px;
   padding: 0 20px;
   border-bottom: 1px solid #303137;
 }
