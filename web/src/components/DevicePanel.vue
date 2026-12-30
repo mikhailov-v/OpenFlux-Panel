@@ -2,16 +2,17 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { progressMessages } from '../utils/job-labels';
 import type { ExperimentalPreview, EngineStatus, L3Status, JobRecord, JobInput } from '../../../shared/models';
-import type { DeviceNode } from '../../../shared/metrics';
+import type { DeviceMetrics, DeviceNode } from '../../../shared/metrics';
 import { requestKey } from '../utils/request-key';
 import { installedVersions, versionNotes } from '../utils/engine';
 import { useApi } from '../state';
 import { errorText, isQuiet } from '../api';
-const props = defineProps<{ jobs: JobRecord[]; nodes: DeviceNode[] | null }>();
+const props = defineProps<{ jobs: JobRecord[] }>();
 const emit = defineEmits<{ submitted: []; changed: [engine: EngineStatus, l3: L3Status] }>();
 const api = useApi();
 const engine = ref<EngineStatus | null>(null),
   l3 = ref<L3Status | null>(null),
+  nodes = ref<DeviceNode[]>([]),
   error = ref(''),
   busy = ref(false),
   checking = ref(false);
@@ -62,8 +63,7 @@ const isInstalled = (version: string) => installedVersions(engine.value).include
 /** How many nodes run on each version, including versions the panel no longer offers. */
 const usage = computed(() => {
   const byVersion = new Map<string, number>();
-  for (const node of props.nodes ?? [])
-    byVersion.set(node.engine_version, (byVersion.get(node.engine_version) ?? 0) + 1);
+  for (const node of nodes.value) byVersion.set(node.engine_version, (byVersion.get(node.engine_version) ?? 0) + 1);
   return byVersion;
 });
 const retired = computed(() => [...usage.value.keys()].filter((v) => !engine.value?.supported.includes(v)));
@@ -84,10 +84,16 @@ async function load() {
   checking.value = true;
   error.value = '';
   try {
-    const [e, s] = await Promise.all([request<EngineStatus>('/api/engines'), request<L3Status>('/api/setup')]);
+    const [e, s, metrics] = await Promise.all([
+      request<EngineStatus>('/api/engines'),
+      request<L3Status>('/api/setup'),
+      // Lists the nodes without asking systemd about each. Without it only their number is missing.
+      request<DeviceMetrics>('/api/metrics').catch(() => null),
+    ]);
     if (!alive) return;
     engine.value = e;
     l3.value = s;
+    if (metrics?.nodes) nodes.value = metrics.nodes;
     emit('changed', e, s);
   } catch (e) {
     if (alive && !isQuiet(e)) error.value = errorText(e, 'Не удалось выполнить действие', 'Нет ответа панели');

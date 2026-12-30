@@ -18,7 +18,7 @@ export interface ReadPlan {
   deleted: boolean;
   /** The paged table of the page, whose page number the server may correct. */
   table?: { kind: TableKind; query: ListQuery };
-  /** Node pages also show engine, L3 and account readiness. */
+  /** The overview and node pages also show engine, L3 and account readiness. */
   setup: boolean;
 }
 
@@ -29,9 +29,10 @@ const query = (params: Record<string, string>) => new URLSearchParams(params).to
  *   something is in progress.
  */
 export function readPlan(path: string, route: LocationQuery, poll: boolean, jobsPending: boolean): ReadPlan {
+  const overview = path === '/';
   const nodePage = path === '/nodes' || path.startsWith('/nodes/');
   const accountPage = path === '/accounts' || path.startsWith('/accounts/');
-  const known = nodePage || accountPage || path === '/device' || path === '/actions';
+  const known = overview || nodePage || accountPage || path === '/device' || path === '/actions';
   const kind: TableKind | undefined = path === '/accounts' ? 'accounts' : path === '/actions' ? 'jobs' : undefined;
   const table = kind && { kind, query: parseListQuery(kind, route) };
   const tableParams = table ? '?' + query(listParams(table.query)) : '';
@@ -41,25 +42,26 @@ export function readPlan(path: string, route: LocationQuery, poll: boolean, jobs
       known && (!poll || path === '/actions' || jobsPending)
         ? '/api/jobs' + (kind === 'jobs' ? tableParams : '')
         : undefined,
-    nodes: nodePage
-      ? '/api/nodes' + (path === '/nodes' ? '?' + query(nodeListParams(parseNodeListQuery(route))) : '')
-      : undefined,
+    nodes:
+      nodePage || overview
+        ? '/api/nodes' + (path === '/nodes' ? '?' + query(nodeListParams(parseNodeListQuery(route))) : '')
+        : undefined,
     deleted: path.startsWith('/nodes/'),
     table,
-    setup: nodePage,
+    setup: nodePage || overview,
   };
 }
 
 /**
  * Milliseconds until the page is read again, or null when nothing on it changes by itself.
- * Node pages and the action history refresh slowly; anything in progress, quickly.
+ * The overview, node pages and the action history refresh slowly; anything in progress, quickly.
  */
 export function pollDelay(path: string, busy: boolean): number | null {
   const known =
-    ['/nodes', '/device', '/actions', '/accounts'].includes(path) ||
+    ['/', '/nodes', '/device', '/actions', '/accounts'].includes(path) ||
     path.startsWith('/nodes/') ||
     path.startsWith('/accounts/');
   if (!known) return null;
   if (busy) return 5000;
-  return path === '/nodes' || path.startsWith('/nodes/') || path === '/actions' ? 10000 : null;
+  return ['/', '/nodes', '/actions'].includes(path) || path.startsWith('/nodes/') ? 10000 : null;
 }

@@ -7,14 +7,14 @@ declare module 'vue-router' {
 }
 
 /**
- * Pages load on first visit: the node list, which opens first, does not wait for the code
+ * Pages load on first visit: the overview, which opens first, does not wait for the code
  * of the account, device and settings pages.
  */
 export const router = createRouter({
   history: createWebHistory(),
   scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
   routes: [
-    { path: '/', redirect: '/nodes' },
+    { path: '/', component: () => import('./pages/OverviewPage.vue'), meta: { title: 'Обзор' } },
     { path: '/nodes', component: () => import('./pages/NodesPage.vue'), meta: { title: 'Ноды' } },
     { path: '/nodes/:id', component: () => import('./pages/NodePage.vue'), meta: { title: 'Нода' } },
     { path: '/accounts', component: () => import('./pages/AccountsPage.vue'), meta: { title: 'Аккаунты' } },
@@ -27,7 +27,7 @@ export const router = createRouter({
       component: () => import('./pages/GuidePage.vue'),
       meta: { title: 'Справка' },
     },
-    { path: '/setup', redirect: '/nodes' },
+    { path: '/setup', redirect: '/' },
     {
       path: '/:pathMatch(.*)*',
       component: () => import('./pages/NotFoundPage.vue'),

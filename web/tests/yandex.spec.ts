@@ -73,7 +73,7 @@ test('automatic creation first checks resource job then creates a node bound to 
   await page.route('**/api/accounts/yandex/yandex/results/' + id, (r) =>
     r.fulfill({ json: { state: 'succeeded', resource: { url } } }),
   );
-  await page.goto('/');
+  await page.goto('/nodes');
   await page.getByRole('button', { name: 'Добавить ноду' }).click();
   await page.getByLabel('Имя ноды', { exact: true }).fill('Auto meeting');
   await expect(page.getByLabel('Создать ресурс автоматически')).toBeChecked();
@@ -119,7 +119,7 @@ test('a preflight failure without an external resource can be retried with a new
           : { state: 'succeeded', resource: { url: 'https://telemost.yandex.ru/j/12345678901234' } },
     }),
   );
-  await page.goto('/');
+  await page.goto('/nodes');
   await page.getByRole('button', { name: 'Добавить ноду' }).click();
   await page.getByLabel('Имя ноды', { exact: true }).fill('Retry');
   await page.getByRole('button', { name: 'Создать ноду', exact: true }).click();

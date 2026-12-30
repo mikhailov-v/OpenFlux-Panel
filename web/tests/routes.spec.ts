@@ -56,6 +56,9 @@ for (const width of [360, 1280])
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Обзор', level: 1 })).toBeVisible();
+    await expect(page.locator('.v-list-item--active')).toHaveText('Обзор');
+    await go(page, 'Ноды');
     await expect(page).toHaveURL(/\/nodes$/);
     await expect(page.getByText('Дом', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Аккаунты' })).toHaveCount(0);
@@ -86,8 +89,10 @@ for (const width of [360, 1280])
     await page.getByRole('button', { name: 'Журнал', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Первый запуск', exact: true })).toHaveCount(0);
     await page.goto('/setup');
-    await expect(page).toHaveURL(/\/nodes$/);
-    await expect(page.getByRole('heading', { name: 'Ноды', exact: true })).toBeVisible();
+    await expect(page).toHaveURL('/');
+    await expect(page.getByRole('heading', { name: 'Обзор', level: 1 })).toBeVisible();
+    await go(page, 'Ноды');
+    await expect(page.getByRole('heading', { name: 'Ноды', level: 1 })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.locator('.v-list-item--active')).toHaveCount(1);
     await expect(page.locator('.v-list-item--active')).toHaveText('Ноды');
@@ -95,7 +100,8 @@ for (const width of [360, 1280])
     await page.screenshot({ path: `test-results/routes-${width}.png`, fullPage: true });
     await page.goto('/missing-page');
     await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();
-    await page.getByRole('link', { name: 'К нодам' }).click();
+    await page.getByRole('link', { name: 'На главную' }).click();
+    await expect(page).toHaveURL('/');
     expect(errors).toEqual([]);
   });
 test('deleted and unknown node direct URLs; active list is restored after archive detail', async ({ page }) => {

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue';
-import type { DeviceMetrics, DeviceNode } from '../../../shared/metrics';
+import type { DeviceMetrics } from '../../../shared/metrics';
 import { useApi } from '../state';
 import { isQuiet } from '../api';
-const emit = defineEmits<{ nodes: [nodes: DeviceNode[] | null] }>();
 const api = useApi();
 const data = ref<DeviceMetrics | null>(null),
   error = ref(false),
@@ -45,7 +44,6 @@ async function load() {
     const result = await api.get<DeviceMetrics>('/api/metrics', { signal: controller.signal, timeout: 5000 });
     if (alive) {
       data.value = result;
-      emit('nodes', result.nodes ?? null);
       error.value = false;
     }
   } catch (e) {
@@ -139,11 +137,12 @@ onUnmounted(() => {
       </p>
       <p v-if="!data?.services.length" class="text-body-2">Нет данных</p>
       <div v-for="service in data?.services" :key="service.node_id ?? 'panel'" class="service-metric">
-        <span class="node-name">{{
-          service.node_id
-            ? (data?.nodes?.find((n) => n.id === service.node_id)?.name ?? 'Нода ' + service.node_id.slice(0, 8))
-            : 'OpenFlux Panel'
-        }}</span><span>Память: {{ serviceMemory(service.memory_bytes) }}</span
+        <span class="node-name"
+          ><router-link v-if="service.node_id" :to="'/nodes/' + service.node_id">{{
+            data?.nodes?.find((n) => n.id === service.node_id)?.name ?? 'Нода ' + service.node_id.slice(0, 8)
+          }}</router-link
+          ><template v-else>OpenFlux Panel</template></span
+        ><span>Память: {{ serviceMemory(service.memory_bytes) }}</span
         ><span>CPU: {{ percent(service.cpu_percent) }}</span>
       </div>
     </v-card>

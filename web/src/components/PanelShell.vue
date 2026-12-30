@@ -11,6 +11,7 @@ import {
   mdiDevices,
   mdiFormatListChecks,
   mdiLanConnect,
+  mdiViewDashboardOutline,
 } from '@mdi/js';
 const { session, signing, logout } = useSession();
 const { error, refresh } = usePageData();
@@ -20,6 +21,7 @@ const route = useRoute(),
   heading = ref<HTMLElement | null>(null);
 const title = computed(() => route.meta.title ?? 'OpenFlux Panel');
 const links = [
+  { path: '/', label: 'Обзор', icon: mdiViewDashboardOutline },
   { path: '/nodes', label: 'Ноды', icon: mdiLanConnect },
   { path: '/accounts', label: 'Аккаунты', icon: mdiAccountMultipleOutline },
   { path: '/device', label: 'Устройство', icon: mdiDevices },

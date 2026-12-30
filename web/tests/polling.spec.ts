@@ -57,10 +57,10 @@ test('idle accounts and unknown routes do not poll jobs or nodes', async ({ page
   }
 });
 
-test('Nodes polls nodes, Device never requests nodes, Actions uses targets from its job page', async ({ page }) => {
+test('the overview and Nodes poll nodes, Device neither nodes nor jobs, Actions its job page', async ({ page }) => {
   const calls = await fixture(page);
   await page.clock.install();
-  for (const path of ['/nodes', '/device', '/actions']) {
+  for (const path of ['/nodes', '/device', '/actions', '/']) {
     await page.goto(path);
     await expect(page.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible();
     await settle(page);
@@ -68,7 +68,7 @@ test('Nodes polls nodes, Device never requests nodes, Actions uses targets from 
     if (path === '/device') expect(before.nodes).toBe(2); // Only entry + polling on /nodes.
     await page.clock.runFor(10001);
     await settle(page);
-    expect(calls.nodes).toBe(before.nodes + (path === '/nodes' ? 1 : 0));
+    expect(calls.nodes).toBe(before.nodes + (['/', '/nodes'].includes(path) ? 1 : 0));
     expect(calls.jobs).toBe(before.jobs + (path === '/actions' ? 1 : 0));
   }
 });
@@ -83,9 +83,7 @@ test('direct Device entry, polling, expanded controls and device actions never r
     { id: a, name: 'Другая версия', engine_version: 'v0.17.0', lifecycle: 'ready', blocked: false },
     { id: b, name: 'Заблокированная', engine_version: 'v0.17.0', lifecycle: 'ready', blocked: true },
   ];
-  await page.route('**/api/metrics', (r) =>
-    r.fulfill({ json: { ...readyMetrics, nodes, services: [{ node_id: a, memory_bytes: 1048576, cpu_percent: 1 }] } }),
-  );
+  await page.route('**/api/metrics', (r) => r.fulfill({ json: { ...readyMetrics, nodes } }));
   await page.route('**/api/watchdog', (r) =>
     r.fulfill({ json: { enabled: true, nodes: { [a]: { status: 'healthy', restarts: 0 } } } }),
   );
@@ -97,7 +95,6 @@ test('direct Device entry, polling, expanded controls and device actions never r
   );
   await page.goto('/device');
   await expect(page.getByRole('heading', { name: 'Движок OpenFlux' })).toBeVisible();
-  await expect(page.locator('.service-metric').getByText('Другая версия', { exact: true })).toBeVisible();
   await expect(page.getByText('Больше не поддерживается, а на ней остались ноды (2).', { exact: false })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Показать эти ноды' })).toHaveAttribute(
     'href',

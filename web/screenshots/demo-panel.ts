@@ -176,8 +176,12 @@ export async function mockPanel(page: Page, state: DemoState) {
   await page.route('**/api/session', (r) =>
     r.fulfill(json({ logged_in: true, password_set: true, csrf: 'a'.repeat(64) })),
   );
+  // Like the panel: only the list with filters knows about deleted nodes.
   await page.route(nodeListUrl, (r) =>
-    nodeListReply(r, [...state.nodes, ...(state.nodes.length ? [deletedNode] : [])]),
+    nodeListReply(r, [
+      ...state.nodes,
+      ...(state.nodes.length && new URL(r.request().url()).search ? [deletedNode] : []),
+    ]),
   );
   await page.route('**/api/nodes/deleted', (r) => r.fulfill(json({ nodes: state.nodes.length ? [deletedNode] : [] })));
   await page.route(/\/api\/nodes\/\w+\/events\?/, (r) => {

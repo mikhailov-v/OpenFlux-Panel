@@ -15,7 +15,7 @@ test('mobile preview: empty registry, two instances, error and retry', async ({ 
   page.on('request', (request) => {
     if (!request.url().startsWith('http://127.0.0.1:18083/')) external.push(request.url());
   });
-  await page.goto('/');
+  await page.goto('/nodes');
   await expect(page.getByRole('heading', { name: 'OpenFlux Panel', exact: true })).toBeVisible();
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
@@ -53,7 +53,7 @@ test('mobile preview: empty registry, two instances, error and retry', async ({ 
 });
 
 test('a delayed response from the previous session cannot restore its jobs after logout', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/nodes');
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
@@ -104,7 +104,7 @@ test('settings page checks password confirmation, reports a wrong current passwo
       calls === 1 ? { status: 403, json: { code: 'invalid_password' } } : { status: 200, json: { ok: true } },
     );
   });
-  await page.goto('/');
+  await page.goto('/nodes');
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.getByRole('button', { name: 'Открыть меню' }).click();
@@ -127,7 +127,7 @@ test('settings page checks password confirmation, reports a wrong current passwo
 });
 
 test('settings download a backup after the password and show the panel version', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/nodes');
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
@@ -178,7 +178,7 @@ test('settings show a newer panel version, check on demand and turn the daily ch
     update = { ...update, latest: { ...update.latest, version: '0.3.0' }, available: false };
     return r.fulfill({ json: update });
   });
-  await page.goto('/');
+  await page.goto('/nodes');
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();
@@ -221,7 +221,7 @@ test('panel installation requires confirmation and reconnects after restart', as
     started = true;
     return r.fulfill({ status: 202, json: { version: '0.4.0', stage: 'downloading' } });
   });
-  await page.goto('/');
+  await page.goto('/nodes');
   await page.getByLabel('Пароль панели').fill('ui-test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Нод пока нет', exact: true })).toBeVisible();

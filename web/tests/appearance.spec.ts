@@ -44,6 +44,7 @@ for (const colorScheme of ['light', 'dark'] as const)
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       for (const [path, name] of [
+        ['', 'Показатели устройства'],
         ['nodes', 'Ноды'],
         ['nodes/' + id, 'Дом'],
         ['accounts', 'Аккаунты'],
@@ -55,7 +56,7 @@ for (const colorScheme of ['light', 'dark'] as const)
         await expect(page.locator('.v-application')).toHaveClass(/v-theme--dark/);
         await noOverflow(page);
         await page.screenshot({
-          path: `test-results/appearance-${path.replaceAll('/', '-')}-${colorScheme}-${width}.png`,
+          path: `test-results/appearance-${path.replaceAll('/', '-') || 'overview'}-${colorScheme}-${width}.png`,
           fullPage: true,
         });
         await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));

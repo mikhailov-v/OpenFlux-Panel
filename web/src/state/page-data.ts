@@ -24,6 +24,8 @@ export function createPageData(sessionState: SessionState, router: Router, error
     jobsTable = ref<JobsTable | null>(null),
     nodes = ref<ManagedNode[]>([]),
     nodeTable = ref<NodeListResult | null>(null),
+    /** Every node outside the trash, for the overview; `nodes` may hold a filtered page. */
+    allNodes = ref<ManagedNode[] | null>(null),
     engine = ref<EngineStatus | null>(null),
     l3 = ref<L3Status | null>(null),
     loading = ref(false);
@@ -108,7 +110,8 @@ export function createPageData(sessionState: SessionState, router: Router, error
         await router.replace({ path: route.path, query: listParams(table.query) });
         return;
       }
-      if (list) {
+      if (list && route.path === '/') allNodes.value = list.nodes;
+      else if (list) {
         nodes.value = deleted ? [...list.nodes, ...deleted.nodes] : list.nodes;
         if (route.path === '/nodes') nodeTable.value = list;
       }
@@ -140,6 +143,7 @@ export function createPageData(sessionState: SessionState, router: Router, error
     jobsTable.value = null;
     nodes.value = [];
     nodeTable.value = null;
+    allNodes.value = null;
     engine.value = null;
     l3.value = null;
     error.value = '';
@@ -151,6 +155,7 @@ export function createPageData(sessionState: SessionState, router: Router, error
     jobsTable,
     nodes,
     nodeTable,
+    allNodes,
     engine,
     l3,
     engineReady,

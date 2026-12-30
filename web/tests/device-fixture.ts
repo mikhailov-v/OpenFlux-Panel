@@ -23,8 +23,18 @@ export async function mockDevice(page: Page) {
   await page.route('**/api/metrics', (r) => r.fulfill({ json: readyMetrics }));
   await page.route('**/api/engines', (r) => r.fulfill({ json: readyEngine }));
   await page.route('**/api/setup', (r) => r.fulfill({ json: readyL3 }));
+  await page.route('**/api/panel/updates', (r) => r.fulfill({ json: currentPanel }));
 }
 
+/** The daily check found nothing newer. */
+export const currentPanel = {
+  enabled: true,
+  current: '0.3.0',
+  checked_at: null,
+  latest: null,
+  available: false,
+  failed: false,
+};
 export const readyMetrics = {
   measured_at: new Date().toISOString(),
   stale: false,

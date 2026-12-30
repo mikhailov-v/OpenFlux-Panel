@@ -1,15 +1,16 @@
 import { test, expect } from '@playwright/test';
 import { mockDevice, readyMetrics } from './device-fixture';
+import { jobReply, jobsUrl } from './panel-list-fixture';
 test.beforeEach(async ({ page }) => {
   await mockDevice(page);
   for (const [path, json] of Object.entries({
     session: { logged_in: true, password_set: true, csrf: 'a'.repeat(64) },
     nodes: { nodes: [] },
-    jobs: { jobs: [] },
     yandex: { signed_in: false, busy: false },
     watchdog: { enabled: true, nodes: {} },
   }))
     await page.route('**/api/' + path, (r) => r.fulfill({ json }));
+  await page.route(jobsUrl, (r) => jobReply(r, []));
 });
 test('device metrics show missing sensors, unavailable accounting and stale/error states', async ({ page }) => {
   await page.route('**/api/metrics', (r) =>
@@ -22,7 +23,7 @@ test('device metrics show missing sensors, unavailable accounting and stale/erro
       },
     }),
   );
-  await page.goto('/device');
+  await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Показатели устройства', exact: true })).toBeVisible();
   await expect(page.getByText('Данные устарели', { exact: false })).toBeVisible();
   await expect(page.getByText('Не используется', { exact: true })).toBeVisible();
@@ -33,7 +34,7 @@ test('device metrics show missing sensors, unavailable accounting and stale/erro
   await expect(page.getByText('Нет ответа устройства.', { exact: false })).toBeVisible();
   await expect(page.locator('.service-metric').getByText('OpenFlux Panel', { exact: true })).toBeVisible();
 });
-test('metrics poll only on visible device page and stop on logout', async ({ page }) => {
+test('metrics poll only on visible overview and stop on logout', async ({ page }) => {
   test.setTimeout(45000);
   let calls = 0,
     signed = true;
@@ -48,7 +49,7 @@ test('metrics poll only on visible device page and stop on logout', async ({ pag
     calls++;
     return r.fulfill({ json: { ...readyMetrics, measured_at: new Date().toISOString() } });
   });
-  await page.goto('/device');
+  await page.goto('/');
   await expect.poll(() => calls).toBe(1);
   await expect.poll(() => calls, { timeout: 12000 }).toBe(2);
   await page.evaluate(() => {
@@ -76,6 +77,6 @@ test('small swap usage is displayed in MiB instead of rounding to zero GiB', asy
       json: { ...readyMetrics, swap: { total: 512 * 1024 ** 2, used: 50 * 1024 ** 2, available: 462 * 1024 ** 2 } },
     }),
   );
-  await page.goto('/device');
+  await page.goto('/');
   await expect(page.getByText('50 МиБ', { exact: true })).toBeVisible();
 });

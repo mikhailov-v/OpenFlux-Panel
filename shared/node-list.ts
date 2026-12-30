@@ -37,10 +37,18 @@ export const nodeFilters = {
     ['no', 'Выключен'],
   ],
 } as const;
+/** The state the list filters by: what systemd reports about the node's service. */
+export type NodeState = 'running' | 'stopped' | 'failed' | 'pending' | 'unknown';
+export function nodeState({ service }: Pick<ManagedNode, 'service'>): NodeState {
+  if (service === 'active') return 'running';
+  if (service === 'inactive') return 'stopped';
+  if (service === 'failed') return 'failed';
+  return ['activating', 'deactivating', 'reloading'].includes(service) ? 'pending' : 'unknown';
+}
 export interface NodeListQuery {
   q: string;
   deletion: 'present' | 'deleted' | 'all';
-  status: 'running' | 'stopped' | 'failed' | 'pending' | 'unknown' | 'all';
+  status: NodeState | 'all';
   transport: string;
   management: 'all' | 'blocked';
   mode: 'all' | 'l3' | 'l4';
@@ -109,19 +117,7 @@ export function selectNodeList(all: ManagedNode[], query: NodeListQuery): NodeLi
   const term = query.q.toLocaleLowerCase('ru');
   const filtered = all.filter((n) => {
     if (query.deletion !== 'all' && (n.lifecycle === 'deleted') !== (query.deletion === 'deleted')) return false;
-    if (query.status !== 'all') {
-      const status =
-        n.service === 'active'
-          ? 'running'
-          : n.service === 'inactive'
-            ? 'stopped'
-            : n.service === 'failed'
-              ? 'failed'
-              : ['activating', 'deactivating', 'reloading'].includes(n.service ?? '')
-                ? 'pending'
-                : 'unknown';
-      if (status !== query.status) return false;
-    }
+    if (query.status !== 'all' && nodeState(n) !== query.status) return false;
     return (
       (!term ||
         [n.name, n.id, n.transport, transportTitles[n.transport] ?? '']

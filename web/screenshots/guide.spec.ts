@@ -261,6 +261,12 @@ const shots: Shot[] = [
     ready: (page) => page.getByRole('heading', { name: deletedNode.name }),
     mark: (page) => button(page, 'Восстановить'),
   },
+  // Обзор
+  {
+    name: 'overview',
+    url: '/',
+    ready: (page) => page.getByRole('heading', { name: 'Требует внимания' }),
+  },
   // Устройство
   {
     name: 'device',
