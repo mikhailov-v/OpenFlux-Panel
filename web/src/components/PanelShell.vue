@@ -75,7 +75,7 @@ watch(
     <v-btn variant="text" :disabled="signing" @click="logout">Выйти</v-btn>
   </v-app-bar>
   <v-main
-    ><v-container class="panel-container py-6">
+    ><v-container class="panel-container panel-page py-6">
       <v-alert v-if="error" role="alert" type="error" :icon="false" variant="tonal" class="mb-5"
         >{{ error }} <v-btn variant="text" @click="refresh">Повторить</v-btn></v-alert
       >

@@ -83,6 +83,18 @@ test('the menu header lines up with the page header on a desktop', async ({ page
     page.locator(selector).evaluate((element) => element.getBoundingClientRect().bottom);
   expect(await bottom('.panel-brand')).toBe(await bottom('.v-app-bar'));
 });
+for (const width of [1920, 2560])
+  test(`the content starts next to the menu on a wide screen ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await fixture(page);
+    await page.goto('/nodes');
+    await expect(page.locator('[data-node-id]').first()).toBeVisible();
+    const box = (selector: string) => page.locator(selector).evaluate((element) => element.getBoundingClientRect());
+    const menu = await box('.v-navigation-drawer');
+    const content = await box('.panel-page');
+    expect(content.left).toBe(menu.right);
+    expect(content.width).toBe(1680);
+  });
 test('theme stays dark with light OS and previous saved choice', async ({ page }) => {
   await fixture(page);
   await page.emulateMedia({ colorScheme: 'light' });

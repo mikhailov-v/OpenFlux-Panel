@@ -261,6 +261,11 @@ html,
 .panel-container {
   max-width: 1120px;
 }
+/* Fills a 1920px screen next to the menu; on wider ones it stays under the page title. */
+.panel-page {
+  max-width: 1680px;
+  margin-inline: 0;
+}
 .node-name {
   overflow-wrap: anywhere;
 }
