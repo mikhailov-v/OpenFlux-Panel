@@ -5,6 +5,7 @@ import io
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import tarfile
 import tempfile
@@ -185,6 +186,45 @@ fail() { exit 1; }
             subprocess.run(['bash', '-s', '--', '--check'], input=script, cwd=isolated,
                            capture_output=True, check=True)
 
+    def test_address_selection(self):
+        script = """
+source tools/quick-install.sh
+hostname() { echo 192.168.1.2; }
+check_port() { echo "Checking $1:$2"; }
+choose_address
+echo "$origin"
+"""
+        for answers, expected in [
+            ('\n', 'http://127.0.0.1:18084'),
+            ('1\n\n', 'http://192.168.1.2:8080'),
+            ('1\n9090\n', 'http://192.168.1.2:9090'),
+            ('1\n1024\n', 'http://192.168.1.2:1024'),
+            ('1\n65535\n', 'http://192.168.1.2:65535'),
+        ]:
+            with self.subTest(answers=answers):
+                output = subprocess.run(['bash', '-c', script], input=answers, text=True,
+                                        capture_output=True, check=True).stdout
+                self.assertEqual(output.splitlines()[-1], expected)
+                if answers.startswith('1'):
+                    self.assertIn('Checking ' + expected.removeprefix('http://'), output)
+                else:
+                    self.assertNotIn('Checking', output)
+
+    def test_port_retries_invalid_and_busy(self):
+        with socket.socket() as busy, socket.socket() as free:
+            busy.bind(('127.0.0.1', 0))
+            busy.listen()
+            free.bind(('127.0.0.1', 0))
+            port = free.getsockname()[1]
+            free.close()
+            answers = f'abc\n1023\n65536\n08080\n{busy.getsockname()[1]}\n{port}\n'
+            script = 'source tools/quick-install.sh; host=127.0.0.1; choose_port; echo "$port"'
+            output = subprocess.run(['bash', '-c', script], input=answers, text=True,
+                                    capture_output=True, check=True).stdout
+            self.assertEqual(output.count('от 1024 до 65535'), 4)
+            self.assertIn('уже занят', output)
+            self.assertEqual(output.splitlines()[-1], str(port))
+
     def test_unattended_update_keeps_address_and_checks_version(self):
         manifest = b'{\n  "version": "0.1.6",\n  "private": true\n}\n'
         with tarfile.open(self.root/FILES[0], 'w:gz') as archive:
@@ -203,8 +243,8 @@ fail() { exit 1; }
         (self.root/'etc/systemd/system').mkdir(parents=True)
         (self.root/'etc/openflux-panel.conf').write_text('/var/lib/openflux-panel\nopenflux\n')
         (self.root/'etc/systemd/system/openflux-panel.service').write_text(
-            'Environment=PANEL_HOST=192.168.1.2\nEnvironment=PANEL_PORT=8080\n'
-            'Environment=PANEL_ORIGIN=http://192.168.1.2:8080\n')
+            'Environment=PANEL_HOST=192.168.1.2\nEnvironment=PANEL_PORT=9090\n'
+            'Environment=PANEL_ORIGIN=http://192.168.1.2:9090\n')
         def run(version):
             return subprocess.run(['bash','-s','--','--update',version], input=script, text=True,
                                   env={'FIXTURE':str(self.root)}, capture_output=True)
@@ -214,7 +254,7 @@ fail() { exit 1; }
         self.assertEqual(result.returncode, 0, result.stderr)
         call = (self.root/'call').read_text()
         self.assertTrue(call.startswith('yes --bundle '))
-        self.assertTrue(call.endswith('--listen 192.168.1.2 --port 8080 --origin http://192.168.1.2:8080\n'))
+        self.assertTrue(call.endswith('--listen 192.168.1.2 --port 9090 --origin http://192.168.1.2:9090\n'))
 
     def test_standalone_corruption(self):
         script = bytearray(self.standalone())

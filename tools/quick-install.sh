@@ -6,6 +6,35 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 fail() { echo "$*" >&2; exit 1; }
 
+check_port() {
+  # perl-base is available on Debian before the installer adds Python and iproute2.
+  perl -MSocket -e '
+    socket(my $sock, AF_INET, SOCK_STREAM, 0) or do { warn "socket: $!"; exit 2 };
+    bind($sock, sockaddr_in($ARGV[1], inet_aton($ARGV[0]))) or do {
+      exit 1 if $!{EADDRINUSE};
+      warn "bind: $!"; exit 2;
+    };
+  ' "$1" "$2"
+}
+
+choose_port() {
+  while true; do
+    read -rp 'Порт панели [8080]: ' port
+    port=${port:-8080}
+    if ! [[ $port =~ ^[1-9][0-9]{3,4}$ && $port -ge 1024 && $port -le 65535 ]]; then
+      echo 'Введите номер порта от 1024 до 65535.'
+      continue
+    fi
+    if check_port "$host" "$port"; then
+      break
+    elif [[ $? == 1 ]]; then
+      echo "Порт $port на адресе $host уже занят. Выберите другой порт."
+    else
+      fail "Не удалось проверить доступность $host:$port."
+    fi
+  done
+}
+
 choose_address() {
   local ip choice
   local addresses=(127.0.0.1)
@@ -13,7 +42,7 @@ choose_address() {
   echo '  0) Только на сервере или через SSH (по умолчанию)'
   for ip in $(hostname -I); do
     [[ $ip =~ ^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\. && $ip =~ ^[0-9.]+$ ]] || continue
-    echo "  ${#addresses[@]}) http://$ip:8080/ (только для доверенной сети, без шифрования)"
+    echo "  ${#addresses[@]}) $ip (только для доверенной сети, без шифрования)"
     addresses+=("$ip")
   done
   choice=0
@@ -27,7 +56,7 @@ choose_address() {
   fi
   host=${addresses[choice]}
   port=18084
-  if [[ $host != 127.0.0.1 ]]; then port=8080; fi
+  if [[ $host != 127.0.0.1 ]]; then choose_port; fi
   origin=http://$host:$port
 }
 
